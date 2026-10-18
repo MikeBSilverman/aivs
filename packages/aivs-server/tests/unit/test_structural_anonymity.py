@@ -123,7 +123,7 @@ async def test_turning_anonymity_on_over_stored_authors_is_refused(client, membe
 
     refused = await client.patch(
         f"{API}/{filed.json()['id']}",
-        json={"distribute_anonymously": True},
+        json={"version": 1, "distribute_anonymously": True},
         headers=proxy_headers(pem),
     )
 

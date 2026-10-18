@@ -80,6 +80,7 @@ __all__ = [
     "STORAGE_ERRORS",
     "ProxyFiling",
     "SubmissionError",
+    "SubmissionStaleError",
     "apply_transition",
     "check_content_rules",
     "contribution_problem",
@@ -118,8 +119,23 @@ _MAX_OBJECT_NAME: Final[int] = 300
 STORAGE_ERRORS: Final = (IntegrityError, DBAPIError)
 
 
+#: The one refusal for a stale amendment. It names no field and no value of
+#: the newer save, which the caller reads again through the ordinary GET.
+_STALE_SUBMISSION: Final = (
+    "the submission has changed since you read it; read it again and reapply your change"
+)
+
+
 class SubmissionError(ValueError):
     """A submission operation was rejected for a reason the caller can fix."""
+
+
+class SubmissionStaleError(Exception):
+    """An amendment made over a newer one than the version the caller read.
+
+    Not a ``SubmissionError``: that is a 400 for content the caller can fix,
+    and this is a 409 for a save that would overwrite someone else's.
+    """
 
 
 def _parse_stix_timestamp(value: Any, field: str, stix_id: str) -> dt.datetime:
@@ -846,14 +862,18 @@ async def update_submission(
     submission: Submission,
     *,
     changes: dict[str, Any],
+    expected_version: int,
     key: AttributionKey,
 ) -> Submission:
-    """Amend a draft or returned submission.
+    """Amend a draft or returned submission, read at ``expected_version``.
 
     Refuses in every other state. Once a submission has been handed to the
     ISAC for validation, changing it underneath that review would mean the
     content approved is not the content distributed; a returned one has been
     handed back, and the change is the point.
+
+    The caller holds the row lock, so the comparison and the bump cannot
+    interleave with another amendment's.
     """
     if submission.state not in EDITABLE_SUBMISSION_STATES:
         msg = f"a submission in state '{submission.state.value}' can no longer be edited"
@@ -864,6 +884,8 @@ async def update_submission(
         holds_submitter_rights(ctx, owner_is_isac=owner_is_isac, owner_is_caller=owner_is_caller),
         _submitter_refusal(ctx, owner_is_isac=owner_is_isac),
     )
+    if submission.version != expected_version:
+        raise SubmissionStaleError(_STALE_SUBMISSION)
 
     bundle = changes.pop("bundle", None)
     if "distribute_anonymously" in changes:
@@ -872,6 +894,7 @@ async def update_submission(
         )
     for field, value in changes.items():
         setattr(submission, field, value)
+    submission.version += 1
 
     # The caller holds the submitter's rights, so a member here is the filer.
     filer = await filer_known_to(session, key, ctx, submission)

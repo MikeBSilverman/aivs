@@ -1,0 +1,16 @@
+Mutation M1211: an amendment leaves the version where it was
+Re-applies: the save without the bump, so every later save named the same version and none was ever stale
+
+Expect red: packages/aivs-server/tests/unit/test_submission_workflow.py::test_an_amendment_over_a_newer_save_is_refused
+Expect red: packages/aivs-server/tests/unit/test_submission_workflow.py::test_an_amendment_at_the_current_version_is_saved
+diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
+--- a/packages/aivs-server/src/aivs_server/services/submissions.py
++++ b/packages/aivs-server/src/aivs_server/services/submissions.py
+@@ -894,7 +894,6 @@ async def update_submission(
+         )
+     for field, value in changes.items():
+         setattr(submission, field, value)
+-    submission.version += 1
+ 
+     # The caller holds the submitter's rights, so a member here is the filer.
+     filer = await filer_known_to(session, key, ctx, submission)

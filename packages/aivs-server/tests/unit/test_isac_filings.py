@@ -95,7 +95,9 @@ async def _denial_reasons(session) -> list[str]:
 
 def _verb(client, submission_id: str, verb: str, headers: dict[str, str]):
     if verb == "amend":
-        return client.patch(f"{API}/{submission_id}", json={"title": "Amended"}, headers=headers)
+        return client.patch(
+            f"{API}/{submission_id}", json={"version": 1, "title": "Amended"}, headers=headers
+        )
     return client.post(f"{API}/{submission_id}/{verb}", json={}, headers=headers)
 
 

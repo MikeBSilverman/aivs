@@ -14,7 +14,7 @@ diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/pack
  from aivs_server.db.models import Organization, StixObject, Submission, SubmissionTransition
  from aivs_server.services.anonymity import anonymity_change_problem
  from aivs_server.services.attribution import (
-@@ -115,7 +116,7 @@
+@@ -116,7 +117,7 @@
  #: portal and the API disagreed about exactly this (finding #7). A privilege
  #: the database refuses is never among them: the engine raises it as
  #: ``db.engine.PrivilegeRefusedError``, a server fault and a logged 500.
@@ -22,4 +22,4 @@ diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/pack
 +STORAGE_ERRORS: Final = (IntegrityError, DBAPIError, PrivilegeRefusedError)
  
  
- class SubmissionError(ValueError):
+ #: The one refusal for a stale amendment. It names no field and no value of

@@ -152,7 +152,7 @@ async def test_the_isacs_draft_cannot_be_patched_anonymous(client, world):
     )
     patched = await client.patch(
         f"{API}/{filed.json()['id']}",
-        json={"distribute_anonymously": True},
+        json={"version": 1, "distribute_anonymously": True},
         headers=world["editor"],
     )
 
@@ -235,7 +235,9 @@ async def test_patching_the_flag_alone_is_checked_against_the_first_distribution
     later = await _filed_id(client, world, LATER, anonymous=True)
 
     patched = await client.patch(
-        f"{API}/{later}", json={"distribute_anonymously": False}, headers=world["member"]
+        f"{API}/{later}",
+        json={"version": 1, "distribute_anonymously": False},
+        headers=world["member"],
     )
 
     assert patched.status_code == 400, patched.text

@@ -148,8 +148,13 @@ class SubmissionCreate(_In):
 
 
 class SubmissionUpdate(_In):
-    """Amend a draft. Only fields that are present are changed."""
+    """Amend a draft read at ``version``. Only fields that are present are changed.
 
+    ``version`` is required: an amendment that does not say which save it
+    builds on cannot be told apart from one that overwrites a newer save.
+    """
+
+    version: Annotated[int, Field(ge=1)]
     title: Title | None = None
     summary: Summary | None = None
     tlp: TLP | None = None
@@ -159,7 +164,7 @@ class SubmissionUpdate(_In):
 
     @model_validator(mode="after")
     def _at_least_one_field(self) -> SubmissionUpdate:
-        if not self.model_dump(exclude_none=True):
+        if not self.model_dump(exclude_none=True, exclude={"version"}):
             msg = "no fields to update"
             raise ValueError(msg)
         return self
@@ -234,6 +239,8 @@ class SubmissionOut(_Out):
     updated_at: dt.datetime
     distributed_at: dt.datetime | None
     superseded_by_id: uuid.UUID | None
+    #: What an amendment names as the save it builds on (``SubmissionUpdate``).
+    version: int
 
 
 class QuarantineRequest(_In):

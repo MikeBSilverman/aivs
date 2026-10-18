@@ -224,7 +224,9 @@ async def test_a_peer_cannot_amend_submit_or_withdraw_a_members_draft(client, me
     _other, other_pem = await member("atlantic-clearing")
     peer = proxy_headers(other_pem)
 
-    amended = await client.patch(f"{API}/{created['id']}", json={"title": "A peer's"}, headers=peer)
+    amended = await client.patch(
+        f"{API}/{created['id']}", json={"version": 1, "title": "A peer's"}, headers=peer
+    )
     submitted = await client.post(f"{API}/{created['id']}/submit", json={}, headers=peer)
     withdrawn = await client.post(f"{API}/{created['id']}/withdraw", json={}, headers=peer)
 
@@ -265,7 +267,7 @@ async def test_a_submitted_submission_can_no_longer_be_edited(client, member):
 
     response = await client.patch(
         f"{API}/{created['id']}",
-        json={"title": "Changed after review began"},
+        json={"version": 1, "title": "Changed after review began"},
         headers=proxy_headers(pem),
     )
     assert response.status_code == 400
@@ -276,10 +278,59 @@ async def test_a_draft_can_be_edited(client, member):
     created = await create_draft(client, pem)
 
     response = await client.patch(
-        f"{API}/{created['id']}", json={"title": "Revised title"}, headers=proxy_headers(pem)
+        f"{API}/{created['id']}",
+        json={"version": 1, "title": "Revised title"},
+        headers=proxy_headers(pem),
     )
     assert response.status_code == 200
     assert response.json()["title"] == "Revised title"
+
+
+@pytest.mark.requirement("SF-102")
+async def test_an_amendment_over_a_newer_save_is_refused(client, member):
+    """Two colleagues read version 1; the second save would undo the first's."""
+    _org, pem = await member()
+    created = await create_draft(client, pem)
+    url, headers = f"{API}/{created['id']}", proxy_headers(pem)
+
+    first = await client.patch(url, json={"version": 1, "title": "First save"}, headers=headers)
+    second = await client.patch(url, json={"version": 1, "title": "Older read"}, headers=headers)
+
+    assert (created["version"], first.json()["version"]) == (1, 2)
+    assert second.status_code == 409, second.text
+    assert "changed since you read it" in second.json()["title"]
+    kept = (await client.get(url, headers=headers)).json()
+    assert (kept["title"], kept["version"]) == ("First save", 2)
+
+
+@pytest.mark.requirement("SF-102")
+async def test_an_amendment_at_the_current_version_is_saved(client, member):
+    """The version moves with each save, so the next save names the new one."""
+    _org, pem = await member()
+    created = await create_draft(client, pem)
+    url, headers = f"{API}/{created['id']}", proxy_headers(pem)
+    await client.patch(url, json={"version": 1, "title": "First save"}, headers=headers)
+
+    second = await client.patch(url, json={"version": 2, "title": "Second save"}, headers=headers)
+
+    assert second.status_code == 200, second.text
+    assert (second.json()["title"], second.json()["version"]) == ("Second save", 3)
+
+
+@pytest.mark.requirement("SF-102")
+async def test_an_amendment_that_names_no_version_is_refused(client, member):
+    """Required, not defaulted: a save that names no read cannot be checked against one."""
+    _org, pem = await member()
+    created = await create_draft(client, pem)
+
+    response = await client.patch(
+        f"{API}/{created['id']}", json={"title": "No version"}, headers=proxy_headers(pem)
+    )
+
+    assert response.status_code == 400, response.text
+    assert "body.version" in response.text
+    kept = (await client.get(f"{API}/{created['id']}", headers=proxy_headers(pem))).json()
+    assert (kept["title"], kept["version"]) == (created["title"], 1)
 
 
 async def test_distributed_content_cannot_be_withdrawn(client, member, isac, circle):
@@ -749,7 +800,7 @@ async def test_turning_on_anonymity_later_rechecks_the_stored_objects(client, me
 
     response = await client.patch(
         f"{API}/{created['id']}",
-        json={"distribute_anonymously": True},
+        json={"version": 1, "distribute_anonymously": True},
         headers=proxy_headers(pem),
     )
 
@@ -766,7 +817,7 @@ async def test_turning_on_anonymity_is_allowed_when_nothing_identifies_the_submi
 
     response = await client.patch(
         f"{API}/{created['id']}",
-        json={"distribute_anonymously": True},
+        json={"version": 1, "distribute_anonymously": True},
         headers=proxy_headers(pem),
     )
 
@@ -781,7 +832,7 @@ async def test_amending_the_flag_and_the_bundle_together_still_checks(client, me
 
     response = await client.patch(
         f"{API}/{created['id']}",
-        json={"distribute_anonymously": True, "bundle": identity_bundle()},
+        json={"version": 1, "distribute_anonymously": True, "bundle": identity_bundle()},
         headers=proxy_headers(pem),
     )
 

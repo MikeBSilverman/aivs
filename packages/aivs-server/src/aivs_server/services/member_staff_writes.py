@@ -311,6 +311,7 @@ async def update_own_submission(
     submission_id: uuid.UUID,
     *,
     changes: dict[str, Any],
+    expected_version: int,
     key: AttributionKey,
 ) -> Submission | None:
     """Amend a draft (``submissions.update_submission``): its fields and its bundle."""
@@ -318,7 +319,9 @@ async def update_own_submission(
         submission = await _filing_locked(writer, ctx, submission_id, key)
         if submission is None:
             return None
-        await update_submission(writer, ctx, submission, changes=changes, key=key)
+        await update_submission(
+            writer, ctx, submission, changes=changes, expected_version=expected_version, key=key
+        )
         await writer.flush()
         await writer.refresh(submission)
         return submission

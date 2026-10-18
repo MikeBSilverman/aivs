@@ -88,6 +88,7 @@ from aivs_server.services.revocation import revoke_contribution
 from aivs_server.services.submissions import (
     STORAGE_ERRORS,
     SubmissionError,
+    SubmissionStaleError,
     apply_transition,
     create_submission,
     load_submission,
@@ -318,14 +319,25 @@ async def amend(
     session: SessionDep,
     key: AttributionKeyDep,
 ) -> SubmissionOut:
-    """Amend a draft. Refused once the submission has left the submitter."""
+    """Amend a draft read at ``version``. Refused once the submission has left the submitter.
+
+    A ``version`` other than the current one is a 409: the draft was saved
+    since the caller read it, and this save would overwrite that one.
+    """
     # On the staff login for a member (``member_staff_writes``): the member
     # login updates no submission and deletes no object.
     try:
         submission = await update_own_submission(
-            session, ctx, submission_id, changes=payload.model_dump(exclude_none=True), key=key
+            session,
+            ctx,
+            submission_id,
+            changes=payload.model_dump(exclude_none=True, exclude={"version"}),
+            expected_version=payload.version,
+            key=key,
         )
         await session.commit()
+    except SubmissionStaleError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except _CLIENT_ERRORS as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except STORAGE_ERRORS as exc:

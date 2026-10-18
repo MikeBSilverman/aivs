@@ -253,7 +253,9 @@ async def test_a_returned_submission_can_be_fixed_and_resubmitted(client, sessio
     await triage_pending(session, TEST_ATTRIBUTION_KEY, now=NOW)
 
     amended = await client.patch(
-        f"{API}/{submission_id}", json={"bundle": _bundle(**MATCHABLE)}, headers=proxy_headers(pem)
+        f"{API}/{submission_id}",
+        json={"version": 1, "bundle": _bundle(**MATCHABLE)},
+        headers=proxy_headers(pem),
     )
     assert amended.status_code == 200, amended.text
     await _submit(client, pem, submission_id)

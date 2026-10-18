@@ -512,7 +512,7 @@ ROUTES: tuple[RouteCase, ...] = (
         "PATCH",
         "/api/v1/submissions/{submission_id}",
         RouteClass.DRAFT_EDIT,
-        _sub("patch", "", {"title": "Amended matrix finding"}),
+        _sub("patch", "", {"version": 1, "title": "Amended matrix finding"}),
     ),
     RouteCase(
         "POST",

@@ -664,6 +664,11 @@ class Submission(TimestampMixin, Base):
     distributed_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    #: Bumped by every amendment, and compared on the next: a save made over a
+    #: newer one is a 409, not a silent overwrite of a colleague's edit.
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
 
     __table_args__ = (
         CheckConstraint(

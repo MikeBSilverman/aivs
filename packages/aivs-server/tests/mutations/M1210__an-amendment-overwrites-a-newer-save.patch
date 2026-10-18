@@ -1,0 +1,16 @@
+Mutation M1210: an amendment overwrites a newer save
+Re-applies: the amendment with no version comparison, so a save made from an older read silently replaced a colleague's newer one
+
+Expect red: packages/aivs-server/tests/unit/test_submission_workflow.py::test_an_amendment_over_a_newer_save_is_refused
+diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
+--- a/packages/aivs-server/src/aivs_server/services/submissions.py
++++ b/packages/aivs-server/src/aivs_server/services/submissions.py
+@@ -884,8 +884,6 @@ async def update_submission(
+         holds_submitter_rights(ctx, owner_is_isac=owner_is_isac, owner_is_caller=owner_is_caller),
+         _submitter_refusal(ctx, owner_is_isac=owner_is_isac),
+     )
+-    if submission.version != expected_version:
+-        raise SubmissionStaleError(_STALE_SUBMISSION)
+ 
+     bundle = changes.pop("bundle", None)
+     if "distribute_anonymously" in changes:

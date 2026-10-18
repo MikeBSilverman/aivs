@@ -1,0 +1,17 @@
+Mutation M1213: a proposal is read and decided by a firm that does not own its target
+Re-applies: the owner found without its token, so a third firm in the circle read and decided another firm's proposals
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_a_proposal_is_read_by_its_proposer_its_owner_and_the_isac_alone
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_only_the_owner_accepts_or_declines
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -210,7 +210,7 @@ def _decides(ctx: AuthContext, proposal:
+         return False
+     if proposal.target_owner_token == ISAC_OWNER:
+         return holds_submitter_rights(ctx, owner_is_isac=True, owner_is_caller=False)
+-    owns = key.owner_token(ctx.org_id, proposal.target_stix_id) == proposal.target_owner_token
++    owns = True
+     return holds_submitter_rights(ctx, owner_is_isac=False, owner_is_caller=owns)
+ 
+ 

@@ -69,6 +69,7 @@ __all__ = [
     "AIVS_EXTENSION_ID",
     "AIVS_INTEL_EXTENSION_ID",
     "AIVS_PROJECT_IDENTITY_ID",
+    "AIVS_PROVENANCE_1_1_EXTENSION_ID",
     "AIVS_PROVENANCE_EXTENSION_ID",
     "ALLOWED_EXTENSION_IDS",
     "CONDITION_IMPORT_REFERENCE",
@@ -79,6 +80,7 @@ __all__ = [
     "SERVER_WRITTEN_PROVENANCE",
     "AivsIntelExtension",
     "AivsPreCveExtension",
+    "AivsProvenance11Extension",
     "AivsProvenanceExtension",
     "BundleValidationError",
     "ExtensionValidationError",
@@ -90,9 +92,13 @@ __all__ = [
     "extension_json_schema",
     "intel_extension_definition_sdo",
     "intel_json_schema",
+    "provenance_1_1_extension_definition_sdo",
+    "provenance_1_1_json_schema",
+    "provenance_body",
     "provenance_extension_definition_sdo",
     "provenance_json_schema",
     "validate_bundle",
+    "validate_intel_extension",
     "validate_stix_object",
 ]
 
@@ -109,6 +115,16 @@ AIVS_INTEL_EXTENSION_ID: Final[str] = "extension-definition--a61c713d-42f5-4e19-
 #: submitter says produced it.
 AIVS_PROVENANCE_EXTENSION_ID: Final[str] = (
     "extension-definition--b9ebb26e-6564-439d-af75-ebc68cf19bc0"
+)
+
+#: Provenance 1.1: 1.0's properties, plus which properties another organisation
+#: proposed (Phase I, slice I4). A new identifier, as 2.0 got one: a consumer
+#: validating against 1.0's schema, which admits no other property, must not be
+#: handed a body it would refuse. Written only by the server, so it is not in
+#: :data:`ALLOWED_EXTENSION_IDS`: a submitted object carrying it is refused as
+#: any extension AIVS does not accept is.
+AIVS_PROVENANCE_1_1_EXTENSION_ID: Final[str] = (
+    "extension-definition--5bf04814-2291-419b-80e3-e59ae384df3d"
 )
 
 #: The object types the 2.0 extension has a definition for. On any other type
@@ -359,6 +375,36 @@ class AivsProvenanceExtension:
     extension_type = "property-extension"
 
 
+@CustomExtension(
+    AIVS_PROVENANCE_1_1_EXTENSION_ID,
+    [
+        ("human_reviewed_by_ref", ReferenceProperty(valid_types="identity", spec_version="2.1")),
+        ("reviewed_at", StringProperty()),
+        ("generated_by", StringProperty()),
+        ("factors", ListProperty(StringProperty)),
+        ("proposals", ListProperty(DictionaryProperty(spec_version="2.1"))),
+    ],
+)
+class AivsProvenance11Extension:
+    """Provenance 1.0, plus the properties another organisation proposed and the owner accepted."""
+
+    extension_type = "property-extension"
+
+
+def provenance_body(raw: Mapping[str, Any]) -> Mapping[str, Any]:
+    """An object's provenance, from whichever version of the extension it carries.
+
+    The server moves an object to 1.1 when it records an accepted proposal, so
+    a reader of the reviewer or the submitter's claims reads either.
+    """
+    extensions = raw.get("extensions") or {}
+    for extension_id in (AIVS_PROVENANCE_1_1_EXTENSION_ID, AIVS_PROVENANCE_EXTENSION_ID):
+        body = extensions.get(extension_id)
+        if isinstance(body, Mapping):
+            return body
+    return {}
+
+
 def _load_definition(filename: str, expected_id: str) -> Mapping[str, Any]:
     raw: dict[str, Any] = json.loads((_SCHEMA_DIR / filename).read_text(encoding="utf-8"))
     if raw["id"] != expected_id:
@@ -399,6 +445,12 @@ def provenance_extension_definition_sdo() -> Mapping[str, Any]:
 
 
 @lru_cache(maxsize=1)
+def provenance_1_1_extension_definition_sdo() -> Mapping[str, Any]:
+    """Return the ``extension-definition`` SDO for provenance 1.1."""
+    return _load_definition("definition-provenance-1.1.json", AIVS_PROVENANCE_1_1_EXTENSION_ID)
+
+
+@lru_cache(maxsize=1)
 def extension_json_schema() -> Mapping[str, Any]:
     """Return the JSON Schema for the 1.0 extension body."""
     return _load_schema("schema-1.0.json")
@@ -414,6 +466,12 @@ def intel_json_schema() -> Mapping[str, Any]:
 def provenance_json_schema() -> Mapping[str, Any]:
     """Return the JSON Schema for the provenance extension body."""
     return _load_schema("schema-provenance-1.0.json")
+
+
+@lru_cache(maxsize=1)
+def provenance_1_1_json_schema() -> Mapping[str, Any]:
+    """Return the JSON Schema for the provenance 1.1 body."""
+    return _load_schema("schema-provenance-1.1.json")
 
 
 def _compile(schema: Mapping[str, Any]) -> jsonschema.protocols.Validator:
@@ -589,6 +647,17 @@ def _validate_body(
         )
         msg = f"{described} on {obj.get('id', '<no id>')} failed validation: {detail}"
         raise ExtensionValidationError(msg)
+
+
+def validate_intel_extension(obj: Mapping[str, Any]) -> None:
+    """Validate ``obj``'s 2.0 body against its type's definition, and nothing else.
+
+    For a version the server builds from a stored one (a proposal's values on
+    its target): the stored object passed ingest already, and carries the
+    server-written fields ingest refuses, so only the changed body is in
+    question.
+    """
+    _validate_intel_body(obj, (obj.get("extensions") or {}).get(AIVS_INTEL_EXTENSION_ID))
 
 
 def _validate_intel_body(obj: Mapping[str, Any], body: Any) -> None:

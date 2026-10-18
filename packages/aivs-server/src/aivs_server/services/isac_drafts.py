@@ -17,7 +17,7 @@ from typing import Final
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aivs_schemas.enums import OrgType, SubmissionState
+from aivs_schemas.enums import OrgType, SubmissionKind, SubmissionState
 from aivs_server.auth.policy import ISAC_FILER_TYPES
 from aivs_server.db.models import Operator, Organization, Submission
 from aivs_server.services.attribution import creator_column, submitter_column
@@ -57,6 +57,9 @@ async def waiting_isac_drafts(session: AsyncSession) -> list[WaitingDraft]:
         .outerjoin(Operator, Operator.id == creator_column(Submission))
         .where(
             Submission.state == SubmissionState.DRAFT,
+            # A proposal is a draft that is never sent: it waits on the
+            # object's owner, not on an editor (services.proposals).
+            Submission.kind == SubmissionKind.CONTENT,
             Organization.org_type.in_(tuple(ISAC_FILER_TYPES)),
         )
         .order_by(Submission.created_at, Submission.id)
@@ -79,6 +82,9 @@ async def stale_isac_drafts(session: AsyncSession, *, now: dt.datetime) -> Stale
         .join(Organization, Organization.id == submitter_column(Submission))
         .where(
             Submission.state == SubmissionState.DRAFT,
+            # A proposal is a draft that is never sent: it waits on the
+            # object's owner, not on an editor (services.proposals).
+            Submission.kind == SubmissionKind.CONTENT,
             Organization.org_type.in_(tuple(ISAC_FILER_TYPES)),
             Submission.created_at < now - STALE_AFTER,
         )

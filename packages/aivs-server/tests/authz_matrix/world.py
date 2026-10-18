@@ -90,6 +90,9 @@ class World:
     #: cases finish. The first cannot be left in review by the moves above.
     review_document_id: uuid.UUID | None = None
     peer_sharing_code: str = ""
+    #: The peer's proposals on the member's exportable vulnerability, one per
+    #: route that decides or reads one, so no route finds another's decided.
+    proposals: dict[str, uuid.UUID] = field(default_factory=dict)
 
 
 @dataclass
@@ -321,6 +324,16 @@ class _Seeder:
             body["release_at"] = release_at.isoformat()
         await self.step(submission_id, "distribute", body)
         return submission_id, stix_id
+
+    async def proposal(self, proposer_pem: str, target: str) -> uuid.UUID:
+        """A proposal by ``proposer_pem`` for ``target``, open."""
+        response = await self.client.post(
+            "/api/v1/proposals",
+            json={"target": target, "changes": {"remediation_summary": "Upgrade to v1.4.1."}},
+            headers=proxy_headers(proposer_pem),
+        )
+        assert response.status_code == 201, response.text
+        return uuid.UUID(response.json()["id"])
 
     async def filed_on_behalf(self, member_id: uuid.UUID) -> uuid.UUID:
         bundle, _stix_id = _bundle("Matrix proxy")
@@ -600,6 +613,8 @@ async def _seed_submissions(world: World, seed: _Seeder) -> None:
     world.submissions["reveal"], _ = await seed.distributed("Matrix reveal", anonymous=True)
     world.submissions["proxy"] = await seed.filed_on_behalf(world.orgs["member"])
     world.posture_id = await seed.posture(world.object_stix_id)
+    for name in ("read", "accept", "decline", "withdraw"):
+        world.proposals[name] = await seed.proposal(world.pems["peer"], world.osv_stix_id)
     world.taxii_status_id = await seed.inbox(world.collection_id, world.public_stix_id)
 
 

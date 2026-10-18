@@ -1,0 +1,16 @@
+Mutation M1221: any reader of a proposal withdraws it
+Re-applies: withdrawal without the proposer's rights, so the owner could withdraw a proposal rather than decline it
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_the_proposer_withdraws_and_the_owner_declines
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -562,7 +562,7 @@ async def withdraw_proposal(
+             holds_submitter_rights(
+                 ctx,
+                 owner_is_isac=await is_isac_filing(db, key, submission),
+-                owner_is_caller=is_submitted_by(key, submission, ctx.org_id),
++                owner_is_caller=True,
+             ),
+             "proposal_withdrawn_by_its_proposer",
+         )

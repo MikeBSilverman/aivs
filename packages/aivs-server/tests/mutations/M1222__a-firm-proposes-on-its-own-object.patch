@@ -1,0 +1,15 @@
+Mutation M1222: a firm files a proposal on its own object
+Re-applies: filing with no ownership check, so an owner's proposal sat beside its own versions
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_a_firm_does_not_propose_on_its_own_object
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -375,7 +375,6 @@ async def file_proposal(
+         target, target_submission = found
+         # The owner files a new version instead. Refused as a policy, not a
+         # bad request: it tells the caller only what its own token already does.
+-        require(not _owned_by_caller(ctx, target, key), "proposal_on_own_object")
+         with_changes(target.raw, changes)
+         submission = await _file(db, ctx, target, target_submission, credit=credit, key=key)
+         db.add(

@@ -32,7 +32,7 @@ from typing import Any
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aivs_schemas.extension.builders import AIVS_PROVENANCE_EXTENSION_ID
+from aivs_schemas.extension.builders import provenance_body
 from aivs_server.auth.context import AuthContext
 from aivs_server.db.models import (
     Acknowledgment,
@@ -140,9 +140,7 @@ def _in_force(versions: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _reviewed_at(raw: Mapping[str, Any]) -> str | None:
-    extensions = raw.get("extensions") or {}
-    provenance = extensions.get(AIVS_PROVENANCE_EXTENSION_ID) or {}
-    reviewed = provenance.get("reviewed_at")
+    reviewed = provenance_body(raw).get("reviewed_at")
     return reviewed if isinstance(reviewed, str) else None
 
 

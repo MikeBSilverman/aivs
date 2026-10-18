@@ -30,7 +30,7 @@ from aivs_schemas.enums import ReadingDepth
 from aivs_schemas.extension.builders import (
     AIVS_EXTENSION_ID,
     AIVS_INTEL_EXTENSION_ID,
-    AIVS_PROVENANCE_EXTENSION_ID,
+    provenance_body,
 )
 from aivs_server.services.exploitability import ExploitabilityStatus, ExploitabilityView
 
@@ -648,9 +648,7 @@ def provenance(obj: StixObject) -> str:
     a submitter, so "reviewed by the ISAC" is the server's claim. What produced
     the object is the submitter's own statement and is labelled as theirs.
     """
-    extensions = obj.get("extensions") or {}
-    body = extensions.get(AIVS_PROVENANCE_EXTENSION_ID)
-    body = body if isinstance(body, Mapping) else {}
+    body = provenance_body(obj)
     reviewed_at = _text(body.get("reviewed_at"))
     reviewed = (
         f"Reviewed by the ISAC on {reviewed_at[:10]}."

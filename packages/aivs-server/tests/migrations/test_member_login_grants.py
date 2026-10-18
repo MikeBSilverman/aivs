@@ -72,6 +72,10 @@ CLASSIFICATION: Final[dict[str, frozenset[str]]] = {
     "public.document_comments": _NOTHING,
     "public.document_grants": _NOTHING,
     "public.document_reads": _NOTHING,
+    # A proposal is filed, read and decided staff side (services.proposals):
+    # with SELECT, SQL on the member path could read every firm's proposals
+    # and which objects they target, a proposer's anonymity included.
+    "public.submission_proposals": _NOTHING,
     # Which code finds which firm: with SELECT, SQL on the member path could
     # read every firm's code hash, and name any firm it held a code for.
     "public.org_sharing_codes": _NOTHING,

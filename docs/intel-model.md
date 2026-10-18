@@ -389,7 +389,8 @@ Planned: intake from CVE 5.x and OSV records through the KEV/NVD script.
 ### 3.6 Phase I: documents
 
 Built: documents, grants, keys and finishing (slices I1-I3; SF-98 to
-SF-101). Designed, not built: proposals (I4) and templates (I5).
+SF-101), and proposals (I4; SF-102, SF-103). Designed, not built: templates
+(I5).
 
 - **`documents`, `document_versions`, `document_comments`, `document_grants`**:
   the second exception to the principle, because STIX has no object for a
@@ -411,9 +412,22 @@ SF-101). Designed, not built: proposals (I4) and templates (I5).
   Every ciphertext under it carries a per-row binding, so a row cannot be
   moved, replayed or re-threaded.
 - **Structured input arrives as proposals**: an ordinary submission of kind
-  `proposal`, targeting an object the proposer can see, limited to an
-  allow-list of paths, and visible only to the proposer and the owner's
-  editors. The owner accepts by filing a new version of its own object.
+  `proposal`, targeting the newest version of an object the proposer can
+  read, limited to an allow-list of paths per type (what is fixed, what is
+  affected, what to do), each value parsed at filing. It stores no
+  `stix_objects` row and never leaves draft, so it is never in front of a
+  member; its values live in `submission_proposals`. It is read by the
+  proposer, the object's owner and the ISAC's reviewers. The owner accepts by
+  filing its own next version, built by the server from its newest
+  distributed version, as a draft for the ordinary review; that version
+  records the proposal in provenance 1.1, naming the proposer only on credit.
+  The AI gate keys on property provenance (`consequential_changes`): a
+  property accepted from an automation's proposal is the machine's, so a
+  disruptive restart it proposed needs an editor to name it, though the
+  owner who accepted it is a person. Scores are not proposable, so the plan's
+  "a system proposal lowering CVSS or SSVC" cannot arise; the gate's
+  lowering rule still applies to whatever is accepted. A draft's own
+  amendments name the version they were made from (SF-102).
 
 ---
 
@@ -426,7 +440,7 @@ body later defines (NVD in particular, §4.1).
 
 | Standard | Where it lives | Adopted | Ours (and why) |
 |---|---|---|---|
-| **STIX 2.1** | Canonical model; `stix_objects.raw`. SDOs `vulnerability`, `course-of-action`, `indicator`, `attack-pattern`, `grouping`, `opinion`, `sighting`, `report`, `identity`, `note`, `campaign`, `threat-actor`; SRO `relationship`. SCOs only inside an indicator's pattern or `observed-data`, never as objects of their own: they carry no `modified` to version them by, and an `artifact` would carry a member's file content to every circle member, so all are refused at ingest (`extension/policy.py`). | Types, `confidence`, `revoked`, `modified`, `external_references`, `object_marking_refs`, `pattern_type`, `identity_class`, `roles`, `kill_chain_phases`, `valid_from/until`. | Property extension 1.0 and 2.0, and the provenance extension (all exist). |
+| **STIX 2.1** | Canonical model; `stix_objects.raw`. SDOs `vulnerability`, `course-of-action`, `indicator`, `attack-pattern`, `grouping`, `opinion`, `sighting`, `report`, `identity`, `note`, `campaign`, `threat-actor`; SRO `relationship`. SCOs only inside an indicator's pattern or `observed-data`, never as objects of their own: they carry no `modified` to version them by, and an `artifact` would carry a member's file content to every circle member, so all are refused at ingest (`extension/policy.py`). | Types, `confidence`, `revoked`, `modified`, `external_references`, `object_marking_refs`, `pattern_type`, `identity_class`, `roles`, `kill_chain_phases`, `valid_from/until`. | Property extension 1.0 and 2.0, and the provenance extension 1.0 and 1.1 (all exist; 1.1 is written only by the server). |
 | **TAXII 2.1 / TLP 2.0** | Delivery; markings; circle floors. | Unchanged. | A statement marking "shareable with regulator" (planned). |
 | **CVE** | `external_references[cve]`; `cve_id`; `cve_status`. | Id format; CVE 5.x `affected[]` shape. | `cve_status`: the pre-CVE phase has no standard. |
 | **NVD records** | `external_references[source_name=nvd]` on the matching object; `provenance.source` per property (both planned: nothing ingests NVD yet). | Whatever NVD issues. | Our values keep their own names beside NVD's; `isac_assessment` records agreement or contradiction. |

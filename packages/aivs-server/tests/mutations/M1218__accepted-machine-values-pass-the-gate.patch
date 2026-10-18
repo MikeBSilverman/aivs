@@ -1,0 +1,15 @@
+Mutation M1218: a machine's accepted values pass the AI gate unnamed
+Re-applies: the gate keyed on who filed, so an owner's accept carried an automation's disruptive restart past validate in a routine click
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_a_machines_accepted_value_needs_an_editors_acknowledgement
+diff --git a/packages/aivs-server/src/aivs_server/services/provenance.py b/packages/aivs-server/src/aivs_server/services/provenance.py
+--- a/packages/aivs-server/src/aivs_server/services/provenance.py
++++ b/packages/aivs-server/src/aivs_server/services/provenance.py
+@@ -211,6 +211,7 @@ async def _machine_made_properties(
+     """
+     if submission.source is SubmissionSource.SYSTEM:
+         return None
++    return {}
+     proposal = aliased(Submission)
+     rows = await session.execute(
+         select(SubmissionProposal.target_stix_id, SubmissionProposal.changes)

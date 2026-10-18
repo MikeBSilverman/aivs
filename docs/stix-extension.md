@@ -33,6 +33,7 @@ Implementation: `packages/aivs-schemas/src/aivs_schemas/extension/`.
 | `extension-definition` object `version` | `1.0.0` |
 | 2.0 extension definition id | `extension-definition--a61c713d-42f5-4e19-bffc-6870dc66d209` (`definition-2.0.json`, `schema-2.0.json`) |
 | Provenance extension definition id | `extension-definition--b9ebb26e-6564-439d-af75-ebc68cf19bc0` (`definition-provenance-1.0.json`, `schema-provenance-1.0.json`) |
+| Provenance 1.1 extension definition id | `extension-definition--5bf04814-2291-419b-80e3-e59ae384df3d` (`definition-provenance-1.1.json`, `schema-provenance-1.1.json`); written only by the server |
 
 The extension definition id is **minted once and never changes**. A new
 identifier would be a new, unrecognised extension to every member's TIP, and
@@ -800,8 +801,23 @@ This is a separate extension, valid on any object type
 | `factors` | The submitter: the inputs weighed, as short labels. |
 
 A submitter that sets a reviewer field is claiming a review that did not happen
-(SF-6). Writing those fields at validation lands in a later slice of phase E.
-Until it does, nothing writes them, and nothing accepts them from outside.
+(SF-6), so ingest refuses them; validate writes both, from the signed-in editor,
+on every object.
+
+**Provenance 1.1** (`schema-provenance-1.1.json`) is 1.0's four properties and
+one more, written by the server alone:
+
+| Property | Who writes it |
+| --- | --- |
+| `proposals` | The server, when an owner accepts another organisation's proposal (SF-103): `[{properties, proposer_ref?}]`, the paths this version took up and, only when the proposer asked for credit, its identity. |
+
+It has a definition id of its own because 1.0's schema admits no other
+property: a consumer validating against 1.0 would refuse a body carrying
+`proposals`. An object carries one provenance body. The server moves an
+object to 1.1 when it records an accepted proposal, keeping the submitter's
+`generated_by` and `factors`, and validate then writes the reviewer into the
+1.1 body. A submitted object carrying 1.1 is refused as any extension AIVS
+does not accept is: no submitter may say what another firm proposed.
 
 ### What the server indexes from 2.0
 

@@ -1,0 +1,16 @@
+Mutation M1224: an accept reads the proposal without its row lock
+Re-applies: the load without FOR UPDATE, so an accept that read the proposal open wrote accepted over a decline taken meanwhile
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_an_accept_waits_for_a_decision_in_flight_and_then_sees_it
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -234,7 +234,7 @@ async def _load(
+         .where(SubmissionProposal.submission_id == proposal_id)
+     )
+     if for_update:
+-        query = query.with_for_update().execution_options(populate_existing=True)
++        query = query.execution_options(populate_existing=True)
+     row = (await db.execute(query)).tuples().first()
+     return None if row is None else (row[0], row[1])
+ 

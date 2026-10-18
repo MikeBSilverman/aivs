@@ -17,16 +17,21 @@ from aivs_schemas.enums import ACCEPTED_DISCOVERY_SCOPES
 from aivs_schemas.extension.builders import (
     AIVS_EXTENSION_ID,
     AIVS_INTEL_EXTENSION_ID,
+    AIVS_PROVENANCE_1_1_EXTENSION_ID,
     AIVS_PROVENANCE_EXTENSION_ID,
     INTEL_EXTENSION_TYPES,
     SERVER_WRITTEN_PROVENANCE,
     AivsIntelExtension,
+    AivsProvenance11Extension,
     AivsProvenanceExtension,
     ExtensionValidationError,
     ObjectPolicyError,
+    UnknownExtensionError,
     extension_json_schema,
     intel_extension_definition_sdo,
     intel_json_schema,
+    provenance_1_1_extension_definition_sdo,
+    provenance_1_1_json_schema,
     provenance_extension_definition_sdo,
     provenance_json_schema,
     validate_stix_object,
@@ -536,5 +541,40 @@ def test_provenance_registration_and_schema_describe_the_same_properties():
 def test_the_definitions_name_the_identifiers_the_code_uses():
     assert intel_extension_definition_sdo()["id"] == AIVS_INTEL_EXTENSION_ID
     assert provenance_extension_definition_sdo()["id"] == AIVS_PROVENANCE_EXTENSION_ID
-    for sdo in (intel_extension_definition_sdo(), provenance_extension_definition_sdo()):
+    assert provenance_1_1_extension_definition_sdo()["id"] == AIVS_PROVENANCE_1_1_EXTENSION_ID
+    for sdo in (
+        intel_extension_definition_sdo(),
+        provenance_extension_definition_sdo(),
+        provenance_1_1_extension_definition_sdo(),
+    ):
         assert sdo["extension_types"] == ["property-extension"]
+
+
+@pytest.mark.requirement("SF-103")
+def test_provenance_1_1_registration_and_schema_describe_the_same_properties():
+    schema_props = set(provenance_1_1_json_schema()["properties"]) - {"extension_type"}
+    assert schema_props == set(AivsProvenance11Extension._properties) - {"extension_type"}
+
+
+@pytest.mark.requirement("SF-103")
+def test_provenance_1_1_is_1_0_and_the_proposals():
+    """A new identifier because a 1.0 consumer refuses any other property; nothing else moved."""
+    v1 = provenance_json_schema()["properties"]
+    v11 = provenance_1_1_json_schema()["properties"]
+    assert set(v11) - set(v1) == {"proposals"}
+    for name in sorted(v1):
+        assert v1[name] == v11[name], name
+    assert provenance_1_1_json_schema()["additionalProperties"] is False
+
+
+@pytest.mark.requirement("SF-103")
+def test_a_submitted_object_may_not_carry_provenance_1_1():
+    """Only the server writes it: refused as any extension AIVS does not accept."""
+    obj = course_of_action()
+    obj["extensions"][AIVS_PROVENANCE_1_1_EXTENSION_ID] = {
+        "extension_type": "property-extension",
+        "proposals": [{"properties": ["remediation_summary"]}],
+    }
+
+    with pytest.raises(UnknownExtensionError, match=AIVS_PROVENANCE_1_1_EXTENSION_ID):
+        validate_stix_object(obj)

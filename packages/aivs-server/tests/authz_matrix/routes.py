@@ -173,6 +173,17 @@ class RouteClass(enum.StrEnum):
     DOCUMENT_ARTIFACT = "document artifact"
     #: A firm's document sharing code: its own org admins; everyone else 403.
     SHARING_CODE = "sharing code"
+    #: Proposing values for the member's object: whoever can read it (the peer,
+    #: the ISAC's reviewers); its owner 403, since it versions its own; 404 for
+    #: whoever cannot read it.
+    PROPOSAL_FILE = "proposal file"
+    #: The peer's proposal on the member's object: its proposer, the owner and
+    #: the ISAC's reviewers; everyone else 404.
+    PROPOSAL_READ = "proposal read"
+    #: Accepting or declining it: the owner; its other readers 403.
+    PROPOSAL_DECIDE = "proposal decide"
+    #: Taking it back: the proposer; its other readers 403.
+    PROPOSAL_WITHDRAW = "proposal withdraw"
     #: Signing in through the ISAC's IdP: absent (404) unless member SSO is on.
     SSO_SIGN_IN = "sso sign in"
     #: Signing in and out: the same for every caller.
@@ -1236,6 +1247,41 @@ ROUTES: tuple[RouteCase, ...] = (
         ),
         is_portal=True,
     ),
+    # ----- proposals (SF-103) --------------------------------------------
+    RouteCase("GET", "/api/v1/proposals", RouteClass.LISTING, _fixed(f"{API}/proposals")),
+    RouteCase(
+        "POST",
+        "/api/v1/proposals",
+        RouteClass.PROPOSAL_FILE,
+        lambda world: (
+            f"{API}/proposals",
+            {"target": world.osv_stix_id, "changes": {"remediation_summary": "Upgrade."}},
+        ),
+    ),
+    RouteCase(
+        "GET",
+        "/api/v1/proposals/{proposal_id}",
+        RouteClass.PROPOSAL_READ,
+        lambda world: (f"{API}/proposals/{world.proposals['read']}", None),
+    ),
+    RouteCase(
+        "POST",
+        "/api/v1/proposals/{proposal_id}/accept",
+        RouteClass.PROPOSAL_DECIDE,
+        lambda world: (f"{API}/proposals/{world.proposals['accept']}/accept", {}),
+    ),
+    RouteCase(
+        "POST",
+        "/api/v1/proposals/{proposal_id}/decline",
+        RouteClass.PROPOSAL_DECIDE,
+        lambda world: (f"{API}/proposals/{world.proposals['decline']}/decline", {}),
+    ),
+    RouteCase(
+        "POST",
+        "/api/v1/proposals/{proposal_id}/withdraw",
+        RouteClass.PROPOSAL_WITHDRAW,
+        lambda world: (f"{API}/proposals/{world.proposals['withdraw']}/withdraw", {}),
+    ),
     # ----- health ---------------------------------------------------------
     RouteCase("GET", "/healthz", RouteClass.HEALTH, _fixed("/healthz")),
     RouteCase("GET", "/readyz", RouteClass.HEALTH, _fixed("/readyz")),
@@ -1246,7 +1292,7 @@ ROUTES: tuple[RouteCase, ...] = (
 #: not a total, so one surface vanishing from the walk cannot hide behind another
 #: growing. Raise a floor when a surface grows; lowering one is a decision.
 SURFACE_FLOORS: dict[str, int] = {
-    "/api/v1": 90,
+    "/api/v1": 96,
     "/taxii2": 10,
     "/portal/admin": 14,
     "/portal": 46,

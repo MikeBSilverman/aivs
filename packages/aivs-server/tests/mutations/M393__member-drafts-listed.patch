@@ -2,14 +2,13 @@ Mutation M393: every draft is listed, a member's included, before the member sen
 Re-applies: T16 (Mike, Q36)
 
 Expect red: packages/aivs-server/tests/unit/test_isac_drafts.py::test_a_member_draft_never_appears
-
 diff --git a/packages/aivs-server/src/aivs_server/services/isac_drafts.py b/packages/aivs-server/src/aivs_server/services/isac_drafts.py
 --- a/packages/aivs-server/src/aivs_server/services/isac_drafts.py
 +++ b/packages/aivs-server/src/aivs_server/services/isac_drafts.py
-@@ -56,7 +56,6 @@
-         .outerjoin(Operator, Operator.id == creator_column(Submission))
-         .where(
-             Submission.state == SubmissionState.DRAFT,
+@@ -60,7 +60,6 @@ async def waiting_isac_drafts(session: A
+             # A proposal is a draft that is never sent: it waits on the
+             # object's owner, not on an editor (services.proposals).
+             Submission.kind == SubmissionKind.CONTENT,
 -            Organization.org_type.in_(tuple(ISAC_FILER_TYPES)),
          )
          .order_by(Submission.created_at, Submission.id)

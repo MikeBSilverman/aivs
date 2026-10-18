@@ -1,0 +1,16 @@
+Mutation M1217: an anonymous proposer is shown to the owner
+Re-applies: the proposal view naming the proposer to the owner whatever it asked
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_an_anonymous_proposer_is_not_named_to_the_owner
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -462,7 +462,7 @@ async def _view(
+     mine = is_submitted_by(key, submission, ctx.org_id)
+     shows_decision = decides or (uses_staff_database(ctx) and not mine)
+     proposer: uuid.UUID | None = ctx.org_id if mine else None
+-    if not mine and not submission.distribute_anonymously:
++    if not mine:
+         proposer = await submitter_of(db, submission)
+     return ProposalView(
+         id=submission.id,

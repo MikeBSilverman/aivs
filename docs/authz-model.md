@@ -453,7 +453,12 @@ report and closes every grant outside the owner firm; the "document artifact"
 is a finished document's body, read here before its report is validated, so
 by the reviewers who will validate it and by the firm that still holds the
 document, while the peer's grant has closed. After distribution, whoever may
-read the report may read the body too.
+read the report may read the body too. The "proposal" rows are the peer's
+proposal of a value for the member's object (SF-103): it is read by its
+proposer, by the object's owner and by the ISAC's reviewers, and by nobody
+else; only the owner accepts or declines it, and only the proposer withdraws
+it. The owner may not file one on its own object, since it versions it
+instead; whoever cannot read the object gets the 404 an absent id gets.
 
 | Class | member cert | member analyst | member org_admin | peer cert | admin-org cert | automation cert | ISAC analyst | ISAC editor | ISAC membership | system_admin |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -509,6 +514,10 @@ read the report may read the body too.
 | document finish | 403 | ✓ | ✓ | 403 | 403 | 403 | 404 | 404 | 404 | 404 |
 | document artifact | ✓ | ✓ | ✓ | 404 | 404 | 404 | ✓ | ✓ | 404 | 404 |
 | sharing code | 403 | 403 | ✓ | 403 | 403 | 403 | 403 | 403 | 403 | 403 |
+| proposal file | 403 | 403 | 403 | ✓ | 404 | 404 | ✓ | ✓ | 404 | 404 |
+| proposal read | ✓ | ✓ | ✓ | ✓ | 404 | 404 | ✓ | ✓ | 404 | 404 |
+| proposal decide | ✓ | ✓ | ✓ | 403 | 404 | 404 | 403 | 403 | 404 | 404 |
+| proposal withdraw | 403 | 403 | 403 | ✓ | 404 | 404 | 403 | 403 | 404 | 404 |
 
 How to read the deny cells:
 

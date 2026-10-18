@@ -1,0 +1,16 @@
+Mutation M1215: a proposal is accepted against an older version
+Re-applies: the accept with no staleness check, so values chosen against one version overwrote the owner's newer one
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_a_proposal_against_an_older_version_is_not_accepted
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -588,7 +588,7 @@ async def accept_proposal(
+         _require_decider(ctx, proposal, key)
+         _require_open(proposal)
+         current = await _owners_latest(db, proposal)
+-        if current is None or current[0].modified != proposal.target_modified:
++        if current is None:
+             raise ProposalStaleError(_STALE)
+         accepted = await _file_new_version(db, ctx, proposal, current, key=key, now=now)
+         await _record_proposer(db, submission, proposal, accepted)

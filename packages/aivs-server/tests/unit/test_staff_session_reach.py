@@ -58,6 +58,10 @@ ALLOWED: Final[dict[str, str]] = {
     "services/member_staff_reads.py": (
         "a member's own rows in tables its login may only write, keyed on its org"
     ),
+    "services/proposals.py": (
+        "a proposal's filing, reads and decisions, each keyed on the caller's own filing"
+        " or on its own owner token for the target"
+    ),
 }
 
 

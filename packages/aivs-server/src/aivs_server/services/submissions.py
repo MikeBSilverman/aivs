@@ -33,6 +33,7 @@ from aivs_schemas.enums import (
     EDITABLE_SUBMISSION_STATES,
     TLP,
     OrgType,
+    SubmissionKind,
     SubmissionSource,
     SubmissionState,
     is_transition_allowed,
@@ -53,7 +54,13 @@ from aivs_server.auth.policy import (
     require,
 )
 from aivs_server.db.clock import database_now
-from aivs_server.db.models import Organization, StixObject, Submission, SubmissionTransition
+from aivs_server.db.models import (
+    Organization,
+    StixObject,
+    Submission,
+    SubmissionProposal,
+    SubmissionTransition,
+)
 from aivs_server.services.anonymity import anonymity_change_problem
 from aivs_server.services.attribution import (
     FilingRecord,
@@ -123,6 +130,20 @@ STORAGE_ERRORS: Final = (IntegrityError, DBAPIError)
 #: the newer save, which the caller reads again through the ordinary GET.
 _STALE_SUBMISSION: Final = (
     "the submission has changed since you read it; read it again and reapply your change"
+)
+
+
+#: A proposal is filed, withdrawn, accepted and declined by ``services.proposals``
+#: alone, which records the outcome with the move.
+PROPOSALS_HAVE_THEIR_OWN_VERBS: Final = (
+    "a proposal is withdrawn, accepted or declined through its own actions, "
+    "and is never submitted or amended"
+)
+
+#: Provenance says which values were proposed; a new bundle would make it false.
+ACCEPTED_PROPOSAL_IS_FIXED: Final = (
+    "this draft carries an accepted proposal, so its objects cannot be replaced: "
+    "withdraw it and file your own version instead"
 )
 
 
@@ -875,6 +896,8 @@ async def update_submission(
     The caller holds the row lock, so the comparison and the bump cannot
     interleave with another amendment's.
     """
+    if submission.kind is SubmissionKind.PROPOSAL:
+        raise SubmissionError(PROPOSALS_HAVE_THEIR_OWN_VERBS)
     if submission.state not in EDITABLE_SUBMISSION_STATES:
         msg = f"a submission in state '{submission.state.value}' can no longer be edited"
         raise SubmissionError(msg)
@@ -888,6 +911,8 @@ async def update_submission(
         raise SubmissionStaleError(_STALE_SUBMISSION)
 
     bundle = changes.pop("bundle", None)
+    if bundle is not None and await _accepts_a_proposal(session, submission):
+        raise SubmissionError(ACCEPTED_PROPOSAL_IS_FIXED)
     if "distribute_anonymously" in changes:
         changes["distribute_anonymously"] = resolve_anonymity(
             changes["distribute_anonymously"], owner_is_isac=owner_is_isac
@@ -930,6 +955,15 @@ async def update_submission(
         details={"fields": sorted(changes), "bundle_replaced": bundle is not None},
     )
     return submission
+
+
+async def _accepts_a_proposal(session: AsyncSession, submission: Submission) -> bool:
+    found = await session.scalar(
+        select(SubmissionProposal.submission_id).where(
+            SubmissionProposal.accepted_submission_id == submission.id
+        )
+    )
+    return found is not None
 
 
 async def _prepare_validation(
@@ -1001,6 +1035,8 @@ async def apply_transition(
     ``acknowledged_changes`` are the consequential machine changes the editor
     has named; an empty set is the safe default, refusing any that exist.
     """
+    if submission.kind is SubmissionKind.PROPOSAL:
+        raise SubmissionError(PROPOSALS_HAVE_THEIR_OWN_VERBS)
     if not is_transition_allowed(submission.state, target):
         msg = f"cannot move a submission from '{submission.state.value}' to '{target.value}'"
         raise SubmissionError(msg)

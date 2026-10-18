@@ -18,6 +18,11 @@ states exploitability conditions -- is refused at validate unless the editor
 names each such change as acknowledged. Validate is already human-only
 (SF-42); what this adds is that a consequential machine change cannot pass
 inside a routine click.
+
+The gate keys on property provenance, not on who filed: a person's
+submission that accepted an automation's proposal (``services.proposals``)
+carries the machine's values in the properties it proposed, and those are
+gated as a ``system`` submission's would be.
 """
 
 from __future__ import annotations
@@ -35,9 +40,10 @@ from aivs_schemas.enums import SubmissionSource
 from aivs_schemas.extension.builders import (
     AIVS_EXTENSION_ID,
     AIVS_INTEL_EXTENSION_ID,
+    AIVS_PROVENANCE_1_1_EXTENSION_ID,
     AIVS_PROVENANCE_EXTENSION_ID,
 )
-from aivs_server.db.models import Distribution, StixObject, Submission
+from aivs_server.db.models import Distribution, StixObject, Submission, SubmissionProposal
 from aivs_server.taxii.resources import to_taxii_timestamp
 
 __all__ = [
@@ -67,9 +73,19 @@ def reviewer_identity_id(operator_id: uuid.UUID) -> str:
 
 
 def stamp_review(raw: Mapping[str, Any], *, reviewer: str, now: dt.datetime) -> dict[str, Any]:
-    """``raw`` with the server-written reviewer fields, keeping the submitter's claims."""
+    """``raw`` with the server-written reviewer fields, keeping the submitter's claims.
+
+    Into the provenance the object already carries: 1.1 once it records an
+    accepted proposal (``services.proposals``), else 1.0. One object carries
+    one provenance body, so no reader has two to reconcile.
+    """
     extensions = dict(raw.get("extensions") or {})
-    body = dict(extensions.get(AIVS_PROVENANCE_EXTENSION_ID) or {})
+    extension_id = (
+        AIVS_PROVENANCE_1_1_EXTENSION_ID
+        if AIVS_PROVENANCE_1_1_EXTENSION_ID in extensions
+        else AIVS_PROVENANCE_EXTENSION_ID
+    )
+    body = dict(extensions.get(extension_id) or {})
     body.update(
         {
             "extension_type": "property-extension",
@@ -77,7 +93,7 @@ def stamp_review(raw: Mapping[str, Any], *, reviewer: str, now: dt.datetime) -> 
             "reviewed_at": to_taxii_timestamp(now),
         }
     )
-    extensions[AIVS_PROVENANCE_EXTENSION_ID] = body
+    extensions[extension_id] = body
     return {**raw, "extensions": extensions}
 
 
@@ -160,19 +176,54 @@ async def _distributed_versions(
 async def consequential_changes(
     session: AsyncSession, submission: Submission, objects: Iterable[Mapping[str, Any]]
 ) -> list[str]:
-    """``<stix id>:<property>`` for each consequential change a system submission makes.
+    """``<stix id>:<property>`` for each consequential change a machine made.
 
-    Empty for a member's submission: the gate is on machine-made changes.
+    The gate keys on property provenance. A system submission's every change
+    is a machine's. A person's submission carries a machine's change only
+    where it accepted an automation's proposal, and then only in the
+    properties that proposal named: an owner clicking accept is not an editor
+    reading what the machine said.
     """
-    if submission.source is not SubmissionSource.SYSTEM:
+    machine_made = await _machine_made_properties(session, submission)
+    listed = [
+        obj
+        for obj in objects
+        if isinstance(obj.get("id"), str) and (machine_made is None or obj["id"] in machine_made)
+    ]
+    if not listed:
         return []
-    listed = [obj for obj in objects if isinstance(obj.get("id"), str)]
     previous = await _distributed_versions(session, submission, {obj["id"] for obj in listed})
     return sorted(
         f"{obj['id']}:{name}"
         for obj in listed
         for name in (*_assertions(obj), *_lowerings(obj, previous.get(obj["id"])))
+        if machine_made is None or name in machine_made[obj["id"]]
     )
+
+
+async def _machine_made_properties(
+    session: AsyncSession, submission: Submission
+) -> dict[str, set[str]] | None:
+    """Which properties of which objects a machine set: ``None`` meaning all of them.
+
+    For a person's submission, the top-level properties of each automation's
+    proposal it accepted, keyed by the proposal's target.
+    """
+    if submission.source is SubmissionSource.SYSTEM:
+        return None
+    proposal = aliased(Submission)
+    rows = await session.execute(
+        select(SubmissionProposal.target_stix_id, SubmissionProposal.changes)
+        .join(proposal, proposal.id == SubmissionProposal.submission_id)
+        .where(
+            SubmissionProposal.accepted_submission_id == submission.id,
+            proposal.source == SubmissionSource.SYSTEM,
+        )
+    )
+    machine_made: dict[str, set[str]] = {}
+    for target, changes in rows.all():
+        machine_made.setdefault(target, set()).update(path.split("/")[0] for path in changes)
+    return machine_made
 
 
 def unacknowledged_changes_problem(

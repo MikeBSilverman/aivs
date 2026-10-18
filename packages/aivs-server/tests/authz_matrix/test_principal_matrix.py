@@ -220,6 +220,28 @@ EXPECTED: Mapping[RouteClass, Mapping[Principal, Outcome]] = {
     RouteClass.DOCUMENT_ARTIFACT: _allow(*_MEMBER, P.ISAC_ANALYST, P.ISAC_EDITOR, otherwise=N),
     # A member firm's own org admin; at the ISAC the role grants nothing.
     RouteClass.SHARING_CODE: _allow(P.MEMBER_ORG_ADMIN, otherwise=F),
+    # Proposals (SF-103): the peer proposes on the member's object, which the
+    # ISAC's reviewers read too. The owner versions its own, so it is refused
+    # filing one; whoever cannot read the object is told nothing exists.
+    RouteClass.PROPOSAL_FILE: {
+        **_allow(P.PEER_MACHINE, P.ISAC_ANALYST, P.ISAC_EDITOR, otherwise=N),
+        **dict.fromkeys(_MEMBER, F),
+    },
+    RouteClass.PROPOSAL_READ: _allow(
+        *_MEMBER, P.PEER_MACHINE, P.ISAC_ANALYST, P.ISAC_EDITOR, otherwise=N
+    ),
+    RouteClass.PROPOSAL_DECIDE: {
+        **_allow(*_MEMBER, otherwise=N),
+        P.PEER_MACHINE: F,
+        P.ISAC_ANALYST: F,
+        P.ISAC_EDITOR: F,
+    },
+    RouteClass.PROPOSAL_WITHDRAW: {
+        **_allow(P.PEER_MACHINE, otherwise=N),
+        **dict.fromkeys(_MEMBER, F),
+        P.ISAC_ANALYST: F,
+        P.ISAC_EDITOR: F,
+    },
     RouteClass.WEBHOOK_REGISTER: _allow(
         P.MEMBER_MACHINE,
         P.MEMBER_ORG_ADMIN,

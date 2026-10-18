@@ -42,6 +42,7 @@ from aivs_schemas.enums import (
     OrgStatus,
     OrgType,
     QuarantineBacklog,
+    SubmissionKind,
     SubmissionState,
     TriageDisposition,
 )
@@ -241,6 +242,9 @@ class SubmissionOut(_Out):
     superseded_by_id: uuid.UUID | None
     #: What an amendment names as the save it builds on (``SubmissionUpdate``).
     version: int
+    #: ``proposal`` for values suggested for another firm's object: never
+    #: submitted, and read through ``/api/v1/proposals``.
+    kind: SubmissionKind
 
 
 class QuarantineRequest(_In):

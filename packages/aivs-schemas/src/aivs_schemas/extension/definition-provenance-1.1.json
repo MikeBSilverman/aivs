@@ -1,0 +1,15 @@
+{
+  "type": "extension-definition",
+  "spec_version": "2.1",
+  "id": "extension-definition--5bf04814-2291-419b-80e3-e59ae384df3d",
+  "created_by_ref": "identity--e50b8964-5a9a-4d4b-a016-16ea043c2c56",
+  "created": "2026-10-17T00:00:00.000Z",
+  "modified": "2026-10-17T00:00:00.000Z",
+  "name": "AIVS Provenance Extension 1.1",
+  "description": "Everything provenance 1.0 records, and which properties of an object another organisation proposed and its owner accepted, naming the proposer only when it asked for credit. Written by the server alone; never accepted on a submitted object.",
+  "schema": "https://schemas.aivs.example/aivs-provenance/1.1/schema.json",
+  "version": "1.1.0",
+  "extension_types": [
+    "property-extension"
+  ]
+}

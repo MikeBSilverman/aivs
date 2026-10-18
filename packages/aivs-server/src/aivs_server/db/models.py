@@ -29,6 +29,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
@@ -60,8 +61,10 @@ from aivs_schemas.enums import (
     OrgStatus,
     OrgType,
     PostureStatus,
+    ProposalOutcome,
     ReadingDepth,
     SsvcPriority,
+    SubmissionKind,
     SubmissionLane,
     SubmissionSource,
     SubmissionState,
@@ -669,6 +672,14 @@ class Submission(TimestampMixin, Base):
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default=text("1")
     )
+    #: A proposal stores no objects and never leaves draft (``SubmissionKind``);
+    #: what it proposes is its ``SubmissionProposal``.
+    kind: Mapped[SubmissionKind] = mapped_column(
+        pg_enum(SubmissionKind, "submission_kind"),
+        nullable=False,
+        default=SubmissionKind.CONTENT,
+        server_default=SubmissionKind.CONTENT.value,
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -678,10 +689,77 @@ class Submission(TimestampMixin, Base):
             "(state <> 'distributed') OR (distributed_at IS NOT NULL)",
             name="distributed_has_timestamp",
         ),
+        # A proposal is a draft or withdrawn, and nothing else: no writer, a
+        # hand-written repair included, can move one toward members.
+        CheckConstraint(
+            "kind <> 'proposal' OR state IN ('draft', 'withdrawn')",
+            name="proposal_never_leaves_draft",
+        ),
+        # The target of ``submission_proposals``' composite key, so a proposal
+        # row can only belong to a submission of kind ``proposal``.
+        UniqueConstraint("id", "kind"),
     )
 
     embargo: Mapped[Embargo | None] = relationship(back_populates="submission", uselist=False)
     stix_objects: Mapped[list[StixObject]] = relationship(back_populates="submission")
+
+
+class SubmissionProposal(Base):
+    """What a proposal submission proposes, for which object (Phase I, slice I4; SF-103).
+
+    One row per proposal submission: the primary key is the submission, and
+    the composite key to ``(submissions.id, submissions.kind)`` admits only a
+    submission of kind ``proposal``. The values live here rather than as a
+    ``stix_objects`` row, so nothing that reads objects -- the feed, the
+    canonical record, ownership, versions -- can meet one: never distributed
+    is a property of where it is stored, not of a filter.
+    """
+
+    __tablename__ = "submission_proposals"
+
+    submission_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    #: Always ``proposal``; carried so the composite key can name it.
+    kind: Mapped[SubmissionKind] = mapped_column(
+        pg_enum(SubmissionKind, "submission_kind"),
+        nullable=False,
+        default=SubmissionKind.PROPOSAL,
+        server_default=SubmissionKind.PROPOSAL.value,
+    )
+    target_stix_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    #: The version proposed against. Accepting a proposal whose target has a
+    #: newer version since is refused: the values were chosen against this one.
+    target_modified: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    #: The target's owner token, so its owner finds its proposals by computing
+    #: its own token for the id, and nothing reads who filed the target.
+    target_owner_token: Mapped[str] = mapped_column(String(36), nullable=False)
+    #: ``{path: value}`` on the allow-list, each value parsed at filing.
+    changes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    outcome: Mapped[ProposalOutcome] = mapped_column(
+        pg_enum(ProposalOutcome, "proposal_outcome"),
+        nullable=False,
+        default=ProposalOutcome.OPEN,
+        server_default=ProposalOutcome.OPEN.value,
+    )
+    decided_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The owner's draft new version, filed by accepting. Unique: one proposal
+    #: is taken up once.
+    accepted_submission_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("submissions.id", ondelete="RESTRICT"), nullable=True, unique=True
+    )
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["submission_id", "kind"],
+            ["submissions.id", "submissions.kind"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("kind = 'proposal'", name="only_proposals"),
+        CheckConstraint("(outcome = 'open') = (decided_at IS NULL)", name="decided_unless_open"),
+        CheckConstraint(
+            "(outcome = 'accepted') = (accepted_submission_id IS NOT NULL)",
+            name="accepted_names_its_version",
+        ),
+    )
 
 
 class SubmissionTransition(Base):

@@ -1,0 +1,16 @@
+Mutation M1212: a proposal may name any path on its target
+Re-applies: the filing with no allow-list, so a proposer could rewrite attribution, scores or the disclosure state of another firm's object
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_a_path_off_the_allow_list_is_refused
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -271,7 +271,7 @@ def _intel_body(raw: Mapping[str, Any])
+ 
+ 
+ def _is_proposable(path: str, object_type: str, body: Mapping[str, Any]) -> bool:
+-    if path in PROPOSABLE.get(object_type, frozenset()):
++    if path:
+         return True
+     match = _FIXED_VERSIONS.match(path)
+     products = body.get("affected_products")

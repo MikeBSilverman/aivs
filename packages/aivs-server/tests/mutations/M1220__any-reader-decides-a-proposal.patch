@@ -1,0 +1,16 @@
+Mutation M1220: any reader of a proposal accepts or declines it
+Re-applies: deciding gated on reading, so the proposer or an ISAC reviewer could accept on the owner's behalf
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_only_the_owner_accepts_or_declines
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -514,7 +514,7 @@ async def list_proposals(
+ # Deciding
+ # ---------------------------------------------------------------------------
+ def _require_decider(ctx: AuthContext, proposal: SubmissionProposal, key: AttributionKey) -> None:
+-    require(_decides(ctx, proposal, key), "proposal_decided_by_its_target_owner")
++    require(is_active(ctx), "proposal_decided_by_its_target_owner")
+ 
+ 
+ async def _close(

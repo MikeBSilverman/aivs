@@ -5,7 +5,7 @@ Expect red: packages/aivs-server/tests/unit/test_submission_workflow.py::test_an
 diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
 --- a/packages/aivs-server/src/aivs_server/services/submissions.py
 +++ b/packages/aivs-server/src/aivs_server/services/submissions.py
-@@ -884,8 +884,6 @@ async def update_submission(
+@@ -907,8 +907,6 @@ async def update_submission(
          holds_submitter_rights(ctx, owner_is_isac=owner_is_isac, owner_is_caller=owner_is_caller),
          _submitter_refusal(ctx, owner_is_isac=owner_is_isac),
      )
@@ -13,4 +13,4 @@ diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/pack
 -        raise SubmissionStaleError(_STALE_SUBMISSION)
  
      bundle = changes.pop("bundle", None)
-     if "distribute_anonymously" in changes:
+     if bundle is not None and await _accepts_a_proposal(session, submission):

@@ -517,6 +517,7 @@ _ALL_TABLES = (
     "document_grants",
     "documents",
     "model_reads",
+    "submission_proposals",
     "submission_triage",
     "submission_transitions",
     "audit_stream_modes",

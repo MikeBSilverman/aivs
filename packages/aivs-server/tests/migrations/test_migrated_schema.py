@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -561,6 +562,79 @@ def test_the_migrated_schema_holds_a_documents_report_link_to_its_shape(
                     text(f"UPDATE documents SET {assignments} WHERE id = :document"),  # noqa: S608 - assignments from the parametrize list
                     params,
                 )
+            connection.rollback()
+    finally:
+        engine.dispose()
+
+
+_PROPOSAL_ROW = (
+    "INSERT INTO submission_proposals (submission_id, kind, target_stix_id, target_modified, "
+    "target_owner_token, changes) VALUES (:submission, CAST(:kind AS submission_kind), "
+    "'vulnerability--00000000-0000-4000-8000-000000000003', now(), 'token', '{}')"
+)
+
+
+@pytest.mark.requirement("SF-103")
+@pytest.mark.parametrize(
+    ("statements", "constraint"),
+    [
+        ((_PROPOSAL_ROW,), "fk_submission_proposals_submission_id_kind"),
+        (
+            ("UPDATE submissions SET kind = 'proposal' WHERE id = :submission",),
+            None,
+        ),
+        (
+            (
+                "UPDATE submissions SET kind = 'proposal', state = 'submitted' "
+                "WHERE id = :submission",
+            ),
+            "proposal_never_leaves_draft",
+        ),
+        (
+            (
+                "UPDATE submissions SET kind = 'proposal' WHERE id = :submission",
+                _PROPOSAL_ROW,
+                "UPDATE submission_proposals SET outcome = 'accepted', decided_at = now() "
+                "WHERE submission_id = :submission",
+            ),
+            "accepted_names_its_version",
+        ),
+        (
+            (
+                "UPDATE submissions SET kind = 'proposal' WHERE id = :submission",
+                _PROPOSAL_ROW,
+                "UPDATE submission_proposals SET outcome = 'declined' "
+                "WHERE submission_id = :submission",
+            ),
+            "decided_unless_open",
+        ),
+    ],
+    ids=[
+        "row-for-a-content-submission",
+        "a-proposal-draft-is-fine",
+        "a-proposal-submitted",
+        "accepted-naming-nothing",
+        "declined-with-no-time",
+    ],
+)
+def test_the_migrated_schema_keeps_a_proposal_a_proposal(
+    seeded_url: str, statements: tuple[str, ...], constraint: str | None
+):
+    """A proposal row belongs only to a proposal, which never leaves draft.
+
+    The composite key and the checks live in the migration; ``alembic check``
+    compares no check constraint, so each is attempted against it.
+    """
+    params = {"submission": _SEED_SUBMISSION, "kind": "proposal"}
+    engine = create_engine(seeded_url)
+    try:
+        with engine.connect() as connection:
+            *setup, attempted = statements
+            for statement in setup:
+                connection.execute(text(statement), params)
+            refused = pytest.raises(DBAPIError, match=constraint) if constraint else nullcontext()
+            with refused:
+                connection.execute(text(attempted), params)
             connection.rollback()
     finally:
         engine.dispose()

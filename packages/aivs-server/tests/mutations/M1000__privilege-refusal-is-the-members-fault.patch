@@ -6,15 +6,15 @@ Expect red: packages/aivs-server/tests/unit/test_privilege_refused.py::test_a_me
 diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
 --- a/packages/aivs-server/src/aivs_server/services/submissions.py
 +++ b/packages/aivs-server/src/aivs_server/services/submissions.py
-@@ -53,6 +53,7 @@
+@@ -54,6 +54,7 @@
      require,
  )
  from aivs_server.db.clock import database_now
 +from aivs_server.db.engine import PrivilegeRefusedError
- from aivs_server.db.models import Organization, StixObject, Submission, SubmissionTransition
- from aivs_server.services.anonymity import anonymity_change_problem
- from aivs_server.services.attribution import (
-@@ -116,7 +117,7 @@
+ from aivs_server.db.models import (
+     Organization,
+     StixObject,
+@@ -123,7 +124,7 @@
  #: portal and the API disagreed about exactly this (finding #7). A privilege
  #: the database refuses is never among them: the engine raises it as
  #: ``db.engine.PrivilegeRefusedError``, a server fault and a logged 500.

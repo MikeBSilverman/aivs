@@ -1,0 +1,18 @@
+Mutation M1216: an anonymous proposer is named in the owner's object
+Re-applies: provenance naming the proposer whatever it asked, to every reader of the owner's object
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_the_owner_accepts_by_filing_its_own_next_version
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_an_accepted_version_is_reviewed_and_distributed_as_any_other
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_an_anonymous_proposer_is_named_nowhere_in_the_owners_object
+diff --git a/packages/aivs-server/src/aivs_server/services/proposals.py b/packages/aivs-server/src/aivs_server/services/proposals.py
+--- a/packages/aivs-server/src/aivs_server/services/proposals.py
++++ b/packages/aivs-server/src/aivs_server/services/proposals.py
+@@ -719,7 +719,7 @@ async def _record_proposer(
+         msg = f"submission {accepted.id} filed no version of {proposal.target_stix_id}"
+         raise RuntimeError(msg)
+     entry: dict[str, Any] = {"properties": sorted(proposal.changes)}
+-    if not proposal_submission.distribute_anonymously:
++    if proposal_submission:
+         proposer = await submitter_of(db, proposal_submission)
+         entry["proposer_ref"] = await submitter_identity_id(db, proposer)
+     extensions = dict(stored.raw.get("extensions") or {})

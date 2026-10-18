@@ -46,8 +46,10 @@ __all__ = [
     "OrgStatus",
     "OrgType",
     "PostureStatus",
+    "ProposalOutcome",
     "ReadingDepth",
     "SsvcPriority",
+    "SubmissionKind",
     "SubmissionLane",
     "SubmissionSource",
     "SubmissionState",
@@ -350,6 +352,33 @@ class SubmissionLane(StrEnum):
     REVIEW = "review"
     FAST = "fast"
     POST_MODERATED = "post_moderated"
+
+
+class SubmissionKind(StrEnum):
+    """What a submission carries (Phase I, slice I4; SF-103).
+
+    ``CONTENT`` is STIX objects for members, through review. ``PROPOSAL`` is
+    values another firm suggests for one object it can read: it stores no
+    objects, is never submitted, validated or distributed, and is read only
+    by its proposer, the object's owner and ISAC reviewers. The owner takes it
+    up by filing its own new version (``services.proposals``).
+    """
+
+    CONTENT = "content"
+    PROPOSAL = "proposal"
+
+
+class ProposalOutcome(StrEnum):
+    """Where a proposal stands. Every value but ``OPEN`` is final.
+
+    ``ACCEPTED`` means the owner filed a draft new version carrying the
+    proposed values; that draft is reviewed like any other filing.
+    """
+
+    OPEN = "open"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+    WITHDRAWN = "withdrawn"
 
 
 class PostureStatus(StrEnum):

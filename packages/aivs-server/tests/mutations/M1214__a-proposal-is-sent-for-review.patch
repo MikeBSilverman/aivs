@@ -1,0 +1,16 @@
+Mutation M1214: a proposal goes through the ordinary transitions
+Re-applies: apply_transition with no kind check, so a proposal could be submitted toward review and members
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_a_proposal_stores_no_object_and_is_never_sent_for_review
+diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
+--- a/packages/aivs-server/src/aivs_server/services/submissions.py
++++ b/packages/aivs-server/src/aivs_server/services/submissions.py
+@@ -1035,8 +1035,6 @@ async def apply_transition(
+     ``acknowledged_changes`` are the consequential machine changes the editor
+     has named; an empty set is the safe default, refusing any that exist.
+     """
+-    if submission.kind is SubmissionKind.PROPOSAL:
+-        raise SubmissionError(PROPOSALS_HAVE_THEIR_OWN_VERBS)
+     if not is_transition_allowed(submission.state, target):
+         msg = f"cannot move a submission from '{submission.state.value}' to '{target.value}'"
+         raise SubmissionError(msg)

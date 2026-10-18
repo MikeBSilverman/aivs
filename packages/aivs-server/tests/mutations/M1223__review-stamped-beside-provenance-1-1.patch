@@ -1,0 +1,16 @@
+Mutation M1223: validate writes the reviewer into 1.0 beside an object's 1.1
+Re-applies: stamp_review writing only the 1.0 body, so an accepted version carried two provenance bodies and its 1.1 named no reviewer
+
+Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_an_accepted_version_is_reviewed_and_distributed_as_any_other
+diff --git a/packages/aivs-server/src/aivs_server/services/provenance.py b/packages/aivs-server/src/aivs_server/services/provenance.py
+--- a/packages/aivs-server/src/aivs_server/services/provenance.py
++++ b/packages/aivs-server/src/aivs_server/services/provenance.py
+@@ -82,7 +82,7 @@ def stamp_review(raw: Mapping[str, Any],
+     extensions = dict(raw.get("extensions") or {})
+     extension_id = (
+         AIVS_PROVENANCE_1_1_EXTENSION_ID
+-        if AIVS_PROVENANCE_1_1_EXTENSION_ID in extensions
++        if False
+         else AIVS_PROVENANCE_EXTENSION_ID
+     )
+     body = dict(extensions.get(extension_id) or {})

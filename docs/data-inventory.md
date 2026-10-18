@@ -32,6 +32,7 @@ rather than deleting rows.
 | --- | --- | --- |
 | `stix_objects` | content | Every STIX object submitted, as received (`raw`) plus indexed fields, and `owner_token`: which owner the version counts as, `'isac'` or an HMAC of the owner and the object id under the attribution key (SF-90). It names nobody and matches across no two ids. |
 | `submissions` | content | A member's filing: title, summary, TLP, scope, workflow state. And `owner_tag`, an HMAC of the filer and the submission id under the attribution key (below; SF-90): how the member path asks "is this mine?" without reading `attribution`. It names nobody, matches across no two submissions, and cannot be computed or reversed without the key. |
+| `submission_proposals` | content | What a proposal proposes (SF-103): the target object's id, the version it was made against, the target's owner token (how the owner finds it without reading who filed the object), the proposed `{path: value}`, and its outcome. One row per proposal submission, kept with it like any filing. |
 | `embargoes` | content | Release policy and time, and free-text coordination notes. |
 | `distributions` | evidence | Which object became visible to which circle, and from when (`date_added`). |
 | `submission_transitions` | evidence | Every workflow state change, by whom and when. Append-only. |

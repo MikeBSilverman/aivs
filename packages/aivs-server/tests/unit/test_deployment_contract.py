@@ -350,6 +350,7 @@ def _setting_names() -> set[str]:
     return {f"AIVS_{name.upper()}" for name in Settings.model_fields}
 
 
+@pytest.mark.requirement("NFR-S15")
 def test_every_setting_reaches_the_app_or_is_fixed_with_a_reason():
     unreachable = _setting_names() - _passed_to_app() - set(_FIXED_BY_THE_IMAGE)
     assert len(_setting_names()) > 80, "the settings were read"

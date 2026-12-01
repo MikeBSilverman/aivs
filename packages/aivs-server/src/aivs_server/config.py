@@ -26,7 +26,9 @@ import base64
 import binascii
 import enum
 import ipaddress
+import os
 import sys
+from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final, Literal, Self
@@ -187,8 +189,11 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="AIVS_",
-        extra="forbid",  # an unrecognised AIVS_* var is a typo, and typos in
-        # security config are silent failures -- refuse to start instead.
+        # Refuses unknown keyword arguments only. pydantic-settings ignores an
+        # environment variable that names no field, so a misspelled AIVS_* is
+        # caught by get_settings (unknown_setting_names), not here: this
+        # comment said it was caught here, and nothing caught it (T17).
+        extra="forbid",
         frozen=True,
         validate_default=True,
     )
@@ -1041,6 +1046,49 @@ class ConfigurationError(RuntimeError):
     """Configuration was rejected. Names fields and reasons, never values."""
 
 
+#: AIVS_ names that tools beside the application set in the same environment,
+#: and that are therefore not typos: the migrate step's (alembic env.py and the
+#: grants it runs), the test suite's database, and the e2e state file.
+NAMES_FOR_OTHER_TOOLS: Final[frozenset[str]] = frozenset(
+    {
+        "AIVS_MIGRATION_DATABASE_URL",
+        "AIVS_APP_DB_ROLE",
+        "AIVS_MEMBER_DB_ROLE",
+        "AIVS_TEST_DATABASE_URL",
+        "AIVS_E2E_STATE",
+    }
+)
+
+
+def unknown_setting_names(environ: Mapping[str, str]) -> list[str]:
+    """The AIVS_ variables in ``environ`` that name no setting, sorted.
+
+    pydantic-settings reads only the variables that match a field and ignores
+    the rest, so ``AIVS_DETECTION_QUARANTINE_POLCY=enforce`` started cleanly on
+    the default ``propose``: a security choice made and silently not taken.
+    """
+    known = {f"AIVS_{name.upper()}" for name in Settings.model_fields} | NAMES_FOR_OTHER_TOOLS
+    return sorted(name for name in environ if name.startswith("AIVS_") and name not in known)
+
+
+def refuse_unknown_settings(environment: str, environ: Mapping[str, str]) -> None:
+    """Outside dev, refuse to start with an AIVS_ variable that names no setting.
+
+    Names only, never values: a misspelled secret's value is still a secret.
+    Dev is exempt, as for every posture check, so a laptop with a deployment's
+    .env exported still starts.
+    """
+    if environment == "dev":
+        return
+    unknown = unknown_setting_names(environ)
+    if unknown:
+        msg = (
+            "refusing to start: these AIVS_ variables name no setting, so whatever "
+            f"they were meant to set is at its default: {', '.join(unknown)}"
+        )
+        raise ConfigurationError(msg)
+
+
 def _redacted(exc: ValidationError) -> str:
     """Render a validation failure without the values that caused it.
 
@@ -1080,9 +1128,11 @@ def get_settings() -> Settings:
     redaction cannot be bypassed by forgetting it at a call site.
     """
     try:
-        return Settings()
+        settings = Settings()
     except ValidationError as exc:
         raise ConfigurationError(_redacted(exc)) from None
+    refuse_unknown_settings(settings.environment, os.environ)
+    return settings
 
 
 def _main() -> int:  # pragma: no cover - operational helper

@@ -680,9 +680,10 @@ docker compose --env-file deploy/.env exec app python -m aivs_server.config
 # configuration OK for environment=production
 ```
 
-A typo'd `AIVS_*` variable is **not** refused: the settings read only the names
-they know, so a misspelt setting is ignored and its default applies. Read the
-printed summary after every change to be sure what took effect.
+Outside dev, an `AIVS_*` variable that names no setting stops the instance at
+startup, naming the variable but not its value: a misspelt setting would
+otherwise leave a control at its default without a word. Read the printed
+summary after every change to be sure what took effect.
 
 ---
 

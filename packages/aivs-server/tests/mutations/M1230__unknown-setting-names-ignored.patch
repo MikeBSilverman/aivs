@@ -1,0 +1,16 @@
+Mutation M1230: a misspelt AIVS_ variable starts the instance on the default
+Re-applies: get_settings before T17's finding, trusting extra="forbid" to refuse unknown variables
+
+Expect red: packages/aivs-server/tests/unit/test_unknown_settings.py::test_the_process_settings_refuse_it
+
+diff --git a/packages/aivs-server/src/aivs_server/config.py b/packages/aivs-server/src/aivs_server/config.py
+--- a/packages/aivs-server/src/aivs_server/config.py
++++ b/packages/aivs-server/src/aivs_server/config.py
+@@ -1131,7 +1131,6 @@
+         settings = Settings()
+     except ValidationError as exc:
+         raise ConfigurationError(_redacted(exc)) from None
+-    refuse_unknown_settings(settings.environment, os.environ)
+     return settings
+ 
+ 

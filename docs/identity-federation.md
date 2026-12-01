@@ -326,9 +326,8 @@ and an audit record, because outside an outage it is a signal worth looking at.
 
 ## 9. Configuration
 
-All under the existing `AIVS_` prefix. A misspelt name is **not** refused: the
-settings read only the names they know, so a typo leaves the default in place
-(member sign-in stays off). Check `python -m aivs_server.config` after setting
+All under the existing `AIVS_` prefix. Outside dev a misspelt name stops the
+instance at startup, naming the variable. Check `python -m aivs_server.config` after setting
 them, and see `deployment-topology.md` for how they reach the container:
 
 | Setting | Notes |

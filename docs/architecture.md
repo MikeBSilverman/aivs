@@ -515,11 +515,13 @@ is frozen, and is constructed exactly once per process.
 
 - **Every default is the safe value**, including `environment`, which defaults to
   `production`. A deployment that forgets a setting gets the strict behaviour.
-- `extra="forbid"` refuses unknown keyword arguments. It does **not** refuse an
-  unrecognised `AIVS_*` environment variable: pydantic-settings reads only the
-  names it knows from the environment, so a misspelt setting is silently
-  ignored and its default applies. `python -m aivs_server.config` prints what
-  was read; check it after any change.
+- **An `AIVS_*` variable that names no setting stops the instance**, outside
+  dev. pydantic-settings reads only the names it knows, and `extra="forbid"`
+  governs keyword arguments, not the environment, so `get_settings` checks the
+  environment itself (`unknown_setting_names`), allowing the few names the
+  migrate step, the suite and e2e set beside the app. The refusal names the
+  variables, never their values. Until 2026-12 a misspelt setting was ignored
+  and its default applied.
 - Secrets are `SecretStr`, so an accidental `repr`, log line, or error page
   prints `**********`. There is deliberately no `.env` support in production.
 - `validate_production_posture()` refuses to construct `Settings` for any

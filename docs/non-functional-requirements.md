@@ -37,3 +37,48 @@ pinned today and names the phase that extends it.
 | NFR-I2 | Every vocabulary is a standard's where one exists, and every addition is marked ours: the ISAC's assessment of the public record (`isac_assessment`, with the properties it differs on) adds to the public record's values rather than renaming them, and an assessment that adds or contradicts names where. Exporters as serialisers join with phase F's exports. | `aivs-schemas` `test_extension_2_0.py` | F |
 | NFR-M2 | One description per thing, each pinned to the other: for each of the 1.0, 2.0 and provenance extensions, the JSON Schema and the `stix2` registration agree on properties, required properties and enumerated values; every property 2.0 carries over from 1.0 is described identically in both; the accepted discovery scopes agree with both schemas; every Postgres enum type in the migrated schema holds exactly the labels of the Python enum it stores; and each index column on `stix_objects` equals the place in `raw` it is extracted from, for rows written through ingest and for rows the migration backfills. | `aivs-schemas` `test_extension_validation.py` and `test_extension_2_0.py`, `unit/test_index_columns.py`, `migrations/test_migrated_schema.py`, `migrations/test_index_backfill.py` | D, E |
 | NFR-M3 | Every row in this document and in `security-requirements.md` is pinned by at least one collected, unskipped test, and every pin names a row. | `test_requirements_pinned.py` | D |
+
+## Where each kind of requirement is measured
+
+A non-functional requirement is held in exactly one of three places, and a
+reader should be able to tell which without asking:
+
+| Category | Ids | Held by |
+| --- | --- | --- |
+| Security (S) | NFR-S* | rows above, plus every `SF-*` row in [`security-requirements.md`](security-requirements.md) |
+| Availability and recovery (A) | NFR-A* | rows above; targets below |
+| Operability (O) | NFR-O* | rows above |
+| Data protection (D) | NFR-D* | rows above; retention by class in [`data-inventory.md`](data-inventory.md) |
+| Usability (U) | NFR-U* | rows above |
+| Interoperability (I) | NFR-I* | rows above |
+| Maintainability (M) | NFR-M* | rows above, and the CLAUDE.md section 2 gates: formatting, lint (complexity at most 10, nesting at most 3), types, SAST (bandit, semgrep), dependency audit against the lockfile, secrets scan, migration drift, coverage floor 93% on the security modules, and the nightly mutation run |
+| Performance and capacity (P) | NFR-P* | targets below; nothing measures them yet |
+| Portability (T) | NFR-T* | targets below |
+
+## Targets: stated, not yet proved
+
+A target is a requirement the build plan or a decision sets, which no test
+holds today. It is listed so that it is visible and can be argued with, not
+because the system meets it. Nothing here should be read as enforced.
+
+The ids are final: when a test comes to prove a target, the row moves to the
+table above under the same id, in the same commit as the test.
+`tests/test_requirements_pinned.py` refuses a `requirement` marker that names
+a target still listed here, so a target cannot be proved and stay labelled
+unproven, and refuses an id listed in both tables.
+
+Figures marked *proposed* were written on 2026-12-01 when the build plan's
+own figures were no longer available; they await the owner's confirmation and
+may change before a test pins them.
+
+| Id | Target | How it will be proved | Status |
+| --- | --- | --- | --- |
+| NFR-P1 | One instance serves about 250 organisations, 5,000 vulnerabilities and 50,000 STIX objects a year, and three years of that history, on one host of 8 vCPU and 32 GB with PostgreSQL on the same host. | A load fixture seeded at three years' volume, run in CI weekly. | Plan |
+| NFR-P2 | A TAXII `objects` poll of one page (default limit) at NFR-P1's volume answers in under 500 ms at p99, with 250 collectors polling every 5 minutes; `deployment-topology.md`'s monitoring table already alerts at p99 > 500 ms. | The load fixture, plus a query-plan test that the keyset index serves the poll (no sequential scan). | Proposed |
+| NFR-P3 | A distribution of one submission to a circle of 250 members commits in under 2 s, including visibility rows, audit and notifications queued. | The load fixture. | Proposed |
+| NFR-P4 | Search (SF-11) answers in under 1 s at p95 at NFR-P1's volume. | The load fixture. | Proposed |
+| NFR-A1 | Recovery point: no more than 24 hours of committed data is lost to a total loss of the host, from the nightly full backup the runbook prescribes; an ISAC that needs less adds WAL archiving. | A restore drill in e2e: back up, destroy, restore, and compare the audit log's hash chain and row counts. | Proposed |
+| NFR-A2 | Recovery time: a restore from backup to a serving instance takes under 4 hours by the runbook's steps, by someone who has not done it before. | The restore drill, timed, and the runbook test reading the steps (`test_deployment_contract.py`). | Proposed |
+| NFR-A4 | A restart of the application container loses no accepted request and no scheduled release: a request is either committed or refused to its caller, and an embargo due during the restart is visible on its time (NFR-A3 covers the sweeper). | An e2e test that restarts the app mid-run. | Proposed |
+| NFR-T1 | The stack runs as shipped on Docker Engine 28 and Compose 2.33 or later on Linux x86-64 (Mike, 2026-10-15), with no host package beyond Docker. | The e2e job, run against the floor versions as well as the latest. | Decided |
+| NFR-T2 | The container image builds reproducibly from the lockfile: the same commit gives the same Python dependency set and SBOM (CLAUDE.md section 2, SBOM). | A CI step comparing two builds' SBOMs. | Decided |

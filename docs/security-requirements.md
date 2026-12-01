@@ -16,6 +16,16 @@ contiguous, because a row lands only with its phase. Where a row's full
 resolution spans phases, the row states the part that is pinned today and
 names the phase that extends it.
 
+A security finding is held in exactly one place, by what has been done about
+it (CLAUDE.md section 10, item 4): fixed findings are rows here, with the
+test and the mutation proof that re-applies the defect; accepted risks and
+known gaps with a plan are residuals in the
+[threat model's register](threat-model.md#consolidated-residual-risk-register);
+live defects are tracked outside the repository until they are fixed, because
+the repository is public. A property that is planned but not yet built is
+neither a row nor a finding; it is described as planned in
+[`system-overview.md`](system-overview.md).
+
 | Id | Requirement | Why | Pinned by | Since |
 | --- | --- | --- | --- | --- |
 | SF-6 | A submitter cannot claim an ISAC review, and a machine cannot pass as a person. An inbound object whose provenance extension sets `human_reviewed_by_ref` or `reviewed_at` is refused at ingest; validate writes both, from the signed-in editor, on every object. A submission's source is derived from the filing organisation (`system` for automation, whatever the content says), and a consequential change in a `system` submission -- a CVSS or SSVC value lowered against the version members hold, a novel attack vector, a system or parent restart, exploitability conditions on a note (new or unchanged: a wrong one tells members they are not affected) -- is refused at validate unless the editor names it. The gate keys on property provenance, not on who clicked: in a person's submission, a property it accepted from an automation's proposal (SF-103) is the machine's, and gated as in a `system` submission. Validating a review group in one action names nothing, so a group holding such a change is refused whole. | A reviewer field in the payload would let content reach a member labelled as human-reviewed when nobody at the ISAC looked at it, and a machine change that lowers a score would pass inside a routine click -- or inside a click that validates forty. | `aivs-schemas/tests/test_extension_2_0.py`, `unit/test_index_columns.py`, `unit/test_provenance_gate.py`, `unit/test_bulk_validation.py`, `unit/test_proposals.py` | E |

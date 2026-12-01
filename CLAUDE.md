@@ -5,8 +5,10 @@ of it was learned by getting something wrong first; where that is the case the
 failure is described, because a rule whose reason is missing gets dropped the
 first time it is inconvenient.
 
-Read `docs/architecture.md` for what the system *is*. This file is about how to
-work on it safely.
+Read `docs/system-overview.md` for what the system *is* and why, and
+`docs/architecture.md` for how it is built. This file is about how to work on
+it safely: the gates (section 2), the coding standards (section 8), and the
+**definition of done (section 10), which every commit meets before it lands.**
 
 ---
 
@@ -50,11 +52,25 @@ contains the rules that matter.
 
 | Kind of knowledge | Home |
 | --- | --- |
-| How to work on this repo safely | this file |
-| Why the system is shaped the way it is | `docs/` |
+| How to work on this repo safely, and the coding standards | this file |
+| What the system is, for whom, and what is built versus planned | `docs/system-overview.md` |
+| How it is built: components, request paths, background jobs | `docs/architecture.md` |
+| What data it holds, and how each part is modelled and exchanged | `docs/intel-model.md`, `docs/stix-extension.md`, `docs/taxii-mapping.md`, `docs/data-inventory.md` |
+| Who may do what | `docs/authz-model.md` (its table is pinned to the authorization matrix) |
+| How to deploy it, enrol members, and run it day to day | `docs/deployment-topology.md`, `docs/onboarding.md`, `docs/operator-runbook.md`, `docs/identity-federation.md` |
+| A security property the system holds, with its test | `docs/security-requirements.md` (`SF-*`) |
+| A non-functional property it holds, or a target it does not yet | `docs/non-functional-requirements.md` (`NFR-*`) |
+| A risk it accepts, or a known gap not yet closed | `docs/threat-model.md`, the residual risk register (`R*`) |
+| Why the system is shaped the way it is | `docs/open-decisions.md`, and the design notes in `docs/` |
 | Why *this line* is the way it is | a comment, at that line |
 | Why *this change* was made | the commit message |
 | A decision still being made | a design note in `docs/`, marked as such |
+| A live defect not yet fixed | `docs/open-findings.md`, which is never committed (section 10) |
+
+The map is only worth having if each row stays true. A change that makes any
+of these documents wrong updates it in the same commit (section 10).
+`docs/system-overview.md`'s "where it stands" section listed four built phases
+as still to come for six weeks, because no commit that built one owned it.
 
 ### Write the failure with the rule
 
@@ -999,7 +1015,7 @@ only the message shows which layer refused.
 
 ---
 
-## 8. Code structure
+## 8. Coding standards
 
 This codebase gets read far more than it gets written. Reviewers, auditors at
 member firms, and whoever is on call when something breaks all read it, and they
@@ -1009,8 +1025,9 @@ takes effort to follow gets skimmed, and skimmed code is where defects hide.
 The bar for every function: **a professional programmer new to the repository
 can read it once, top to bottom, and say what it does and why it is correct.**
 
-**One function, one job.** The single responsibility principle: a function has
-one reason to change. If describing it takes "and" (validates the bundle *and*
+**One function, one job.** The single-function principle (SFP; the single
+responsibility principle applied to each function, and to each module and
+class above it): a function has one reason to change. If describing it takes "and" (validates the bundle *and*
 rewrites attribution *and* records the audit row), split it. The orchestrating
 function that is left should read as a list of named steps. Many of the defects
 in section 5 lived in a branch nobody was looking at because it shared a
@@ -1082,6 +1099,29 @@ to explain it, rename it.
   values and returns a value can be tested and debugged in a REPL. A function
   that takes a session and commits cannot.
 
+**Leave the code better than you found it, in a commit of its own.** When a
+change takes you through code that breaks a standard in this section, a
+misleading name, a nested ladder, a function doing three jobs, a missing test,
+a stale comment or doc, improve it while it is in front of you; the next
+person to read it is usually about to rely on it. The "fix it later" note is
+how `system-overview.md` came to describe four finished phases as unbuilt, and
+how each section 5 defect sat in code someone had already read. Three limits
+keep that safe:
+
+- **Only what the change touches.** The file or function you are in, and the
+  doc your change makes wrong. A sweep across the tree is its own task, planned
+  and reviewed as one.
+- **A separate commit, before the change.** The improvement lands as a
+  refactor commit (no behaviour change, tests green before and after), then
+  the fix or feature on top. A reviewer can then read the security change
+  alone, and revert either without the other (the commit rule below).
+- **Never at a control's expense.** A tidy-up that moves a lock, a commit, a
+  refusal or a visibility clause is not a tidy-up; it is a change to a
+  section 5 rule and is reviewed, tested and mutation-proved as one.
+
+When an improvement is too large to make now, it is a finding: write it down
+where section 1 says it goes, not in a reply.
+
 **Refactoring is not a licence to change behaviour.** Splitting a function that
 enforces a section 5 rule is exactly when the rule gets lost: the lock moves
 into a helper that one caller no longer calls, or the commit ends up outside the
@@ -1139,3 +1179,84 @@ line below it, delete it.
 Commit messages describe the change and the reasoning, and name defects found
 along the way — including ones introduced earlier in the same session. That
 history is how the next person learns what is fragile here.
+
+---
+
+## 10. Definition of done
+
+A change is done when every item below is true of the commit that carries it,
+checked in a clean worktree of that commit (section 3), not of the shared tree.
+"Done except docs" and "done except the proof" are not done: each item here
+exists because work once landed without it, and the gap was found later by
+someone who had to rediscover it.
+
+**1. The gates are green, by exit status.** Every command in section 2, with
+the full suite through `scripts/test-parallel.sh`; every mutation patch whose
+target file the commit changes; the full mutation set when a fixture or
+anything every test runs through changes; e2e when compose, `deploy/` or nginx
+change. Read each gate's exit status, never its summary (section 2).
+
+**2. The code meets section 8,** and what the change passed through is no worse
+than it was: anything improved landed as a refactor commit before it (section
+8, "Leave the code better").
+
+**3. Every security property the change adds or alters is a row, with its
+test.** A new or changed control gets an `SF-*` row in
+`docs/security-requirements.md`, a `requirement` marker on the test that
+proves it, and a mutation patch that re-applies the defect and names that test
+(section 2). A refusal test asserts which check refused. A row whose text the
+change makes inaccurate is rewritten in the same commit.
+
+**4. Every security finding has exactly one home.** A finding is anything a
+review, a test, a mutation or a reading turned up that weakens a property.
+
+- *Fixed in this change*: the `SF-*` row and mutation proof above, and the
+  commit message names the defect (section 9).
+- *Accepted, or open with a plan*: a residual risk in `docs/threat-model.md`'s
+  register, stated as a property ("a member can ..."), with its severity and
+  owner. A residual this change closes is marked closed, with the commit.
+- *A live defect not yet fixed*: `docs/open-findings.md`, which is never
+  committed. The repository is public; a file-and-line list of exploitable
+  defects must not enter its history. It leaves that file only by being fixed
+  (first bullet) or accepted (second).
+- *A decision for the owner*: the owner's questions file (`questions-for-mike.md`, not committed), with a recommendation, and a residual in the register meanwhile if the gap is live.
+
+A finding that is in none of these, or only in a conversation, is not done.
+
+**5. Every non-functional property is held or stated.** A change that alters
+capacity, performance, recovery, operability or portability updates
+`docs/non-functional-requirements.md`: a held row with its test, or a target
+under "Targets: stated, not yet proved". A test that comes to prove a target
+moves its row in the same commit.
+
+**6. The documents are true of the commit** (section 1, "Where it goes"). The
+change updates every document its behaviour makes wrong, and these by name
+when they apply:
+
+- *What*: a new capability, route family or role appears in
+  `system-overview.md` (including "where it stands") and `architecture.md`.
+- *Deployment*: a new setting, service, overlay, port, secret or file appears
+  in `deployment-topology.md` and, where an operator acts on it,
+  `operator-runbook.md` or `onboarding.md`, with `env.example` and compose in
+  step (`test_deployment_contract.py` reads some of these, not all).
+- *Why*: a choice that someone could reasonably have made the other way is
+  recorded with its reason, in `open-decisions.md`, a design note or the
+  migration docstring (section 7).
+- *Data*: a new table is classified in `data-inventory.md`.
+- *Threats*: a new trust surface, door or principal is in `threat-model.md`.
+
+Grep the docs for the names the change touched (section 5, "Docs that list an
+enum's values"); "currently" is a claim (section 5).
+
+**7. What you learned is written down** (section 1). A failure with a
+non-obvious cause, or a rule a reviewer would otherwise have to rediscover,
+goes into this file in the same commit, with the failure that taught it.
+
+**8. The commit is one thing, and says why** (sections 8 and 9): refactor, fix
+and feature apart; the message names the defects found along the way, and
+ends with the attribution the session requires.
+
+**9. It lands as verified, and only on the owner's word.** Commits are made
+when the owner asks for them; nothing is pushed without the owner's go-ahead
+at the time. Push the SHA you verified (`git push origin <sha>:main`), never
+the branch, and gate the push on the exit status of the checks (section 3).

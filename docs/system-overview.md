@@ -1,6 +1,6 @@
 # AIVS: goals, tenets and how it works
 
-Status: summary as of 2026-10-15; the plan and docs/ are authoritative.
+Status: summary as of 2026-12-01 (code at 1766f4c); the plan and docs/ are authoritative.
 
 ---
 
@@ -18,7 +18,7 @@ The longer statement of the goal: AIVS is the platform an ISAC runs to manage in
 - **lead time versus NVD and CISA KEV**: how much earlier members knew. The plan calls this "the dues number".
 - **share of advisories with something to do**: how often the page answers "what do we do".
 
-Supporting measures are analyst minutes per advisory, contributions per member (including breadth and repeat rate), the telemetry-back rate, and evidence packs produced. None of these is collected yet.
+Lead time is computed: each firm sees its own, and the ISAC a sector median withheld below k (`GET /api/v1/lead-time/sector`). Supporting measures are analyst minutes per advisory, contributions per member (including breadth and repeat rate), the telemetry-back rate, and evidence packs produced. None of these supporting measures is collected yet.
 
 **Who it serves**
 
@@ -27,7 +27,7 @@ Supporting measures are analyst minutes per advisory, contributions per member (
 | **The ISAC** (analysts, editors, membership staff, operators) | A review queue, editorial control over what reaches members, embargoes, proof of delivery, and monitoring of the platform itself. |
 | **Large member firms** (for example a G-SIB fusion centre) | Confirmation, the delta from the public record, and raw objects delivered to their own threat-intelligence platform (TIP) by machine. |
 | **Small and mid-size members** | Plain language: "tell me what to do". They sign in with a browser and SSO, not certificates. |
-| **AppSec and product-security engineers** | "Does our code actually reach it?" as machine-readable conditions. This is planned, Phase N. |
+| **AppSec and product-security engineers** | "Does our code actually reach it?" as machine-readable exploitability conditions, an API and an OSV export (Phase N). |
 | **Vendors** | A way to contribute fixes and workarounds and to take part in coordinated disclosure as a case party. Vendors get no special tier. |
 | **Regulators and auditors** | Evidence packs a member can hand over, and a scoped, read-only audit role. |
 
@@ -47,7 +47,7 @@ These principles come from the plan's Decisions table, CLAUDE.md §5–§6 and t
 
 **Attribution is the server's to assign, on every path.** The server rewrites `created_by_ref`, the STIX field naming who made an object. A member cannot file content under a peer's identity. Only an object's owner may publish a new version of it; everyone else references it.
 
-**Members are anonymous to other members; the submitter is ISAC-only.** Ordinary reads hide the submitter of an anonymous submission. Naming one is a separate act ("reveal"), done only by an `isac_editor`, with a reason, and audited. Self-identifying structure, such as a sighting that names the submitter itself, is refused rather than stripped. Making anonymity the default on every path, and holding submitter identity in a separate database schema, is Phase P (planned).
+**Members are anonymous to other members; the submitter is ISAC-only.** Ordinary reads hide the submitter of an anonymous submission. Naming one is a separate act ("reveal"), done only by an `isac_editor`, with a reason, and audited. Self-identifying structure, such as a sighting that names the submitter itself, is refused rather than stripped. Anonymity is the default on every path, fixed by an object's first version, and who filed what is held in a separate `attribution` schema that the member-facing database login cannot read at all (Phase P).
 
 **Counts never name firms.** Any number shown to a member or a submitter is exact only when at least k organisations (k = 5) did the thing and at least k did not. This is two-sided suppression. Counts are published as periodic snapshots rather than read live, so one firm's change cannot be seen by comparing two reads.
 
@@ -71,7 +71,7 @@ These principles come from the plan's Decisions table, CLAUDE.md §5–§6 and t
 
 **Nothing cryptographic is ever committed.** Test certificates are generated at test time. The application never receives a private key. Stored ciphertext names its algorithm and key, so changing either is a re-wrap job, not a migration.
 
-**Controlled AI models only.** Any AI assistance uses a local model or a private endpoint the ISAC controls. It never uses a public model API, because a prompt carrying embargoed content to a shared service is a disclosure. No AI feature is built yet.
+**Controlled AI models only.** Any AI assistance uses a local model or a private endpoint the ISAC controls. It never uses a public model API, because a prompt carrying embargoed content to a shared service is a disclosure. The one AI feature built is a shadow read: a model reads submissions below its provider's TLP ceiling and records typed findings for ISAC reviewers, deciding nothing (Phase O; off unless the deployment sets a provider).
 
 **Give-to-get is decided against.** Access to intelligence is never tiered by how much a member contributes. That would expose competitors to a group-boycott claim and would cut off the smaller members who need the pool most. Participation is encouraged by making it cheap and by showing submitters what their contributions did.
 
@@ -93,6 +93,7 @@ These principles come from the plan's Decisions table, CLAUDE.md §5–§6 and t
 - `note`
 - `grouping` (also used for requests for information, RFIs)
 - `relationship`
+- `report` (filed when a text document is finished; see §4)
 
 **One canonical vulnerability, owned by the ISAC.** It exists from first disclosure, which may be a vendor advisory id or observed exploitation before any CVE. A CVE, a KEV entry or an NVD record attaches to it as a reference, never as a new object. Its `cve_status` moves through `pre-cve → requested → assigned → published`.
 
@@ -106,13 +107,13 @@ These principles come from the plan's Decisions table, CLAUDE.md §5–§6 and t
   - SSVC decision points, EPSS and KEV fields on vulnerabilities;
   - CSAF remediation categories, a restart flag, action type, residual risk and a structured `validation_check` on courses of action;
   - runnable pattern types, telemetry sources and false-positive notes on indicators.
-- **A provenance extension** records who at the ISAC reviewed an object.
+- **A provenance extension** records who at the ISAC reviewed an object. Version 1.1 also records the proposals a version took up; only the server writes it.
 
 **Indicators must expire.** Every inbound indicator states a `valid_until`: at most 90 days for a network address, two years for anything else. Expired indicators drop out of exports and readiness.
 
-**Readiness ("what's available").** For remediation, mitigation, detection, validation and (Phase N) scoping, each vulnerability is `available`, `none_available`, `lapsed` or `unavailable`. `lapsed` means a claim is past its review date and is shown as "not confirmed since". Readiness is computed per caller from the objects that caller can see, and is never stored or sent over TAXII. A global value would reveal content the caller cannot see. Phase N plans a fifth group, `scoping`: can you tell whether you are affected?
+**Readiness ("what's available").** For remediation, mitigation, detection, validation and scoping, each vulnerability is `available`, `none_available`, `lapsed` or `unavailable`. `lapsed` means a claim is past its review date and is shown as "not confirmed since". Readiness is computed per caller from the objects that caller can see, and is never stored or sent over TAXII. A global value would reveal content the caller cannot see. The fifth group, `scoping`, asks: can you tell whether you are affected?
 
-**Exploitability conditions (planned, Phase N).** These are typed conditions saying exactly when a vulnerability can be exploited:
+**Exploitability conditions (Phase N).** These are typed conditions saying exactly when a vulnerability can be exploited:
 - a vulnerable function, file or module;
 - an operating system or architecture;
 - a configuration setting and its default;
@@ -130,8 +131,11 @@ Each condition says how to check it and which VEX justification applies if it do
 - **Fast lane:** a member's one-click, no-free-text response on an already-public object publishes at once.
 - **Post-moderation:** a circle can let notes, opinions, sightings and RFIs publish on submit, with an editor able to revoke them afterwards.
 - Everything pre-CVE, everything RED, and every vulnerability, course-of-action, indicator and attack-pattern still needs a human `validate`.
+- **First pass.** When a submission is handed to the ISAC, deterministic checks (completeness, consistency, duplicates, scope) run within seconds and may return it with field-level wording; automation routes and annotates, never validates or deletes. A controlled model may read it in shadow alongside.
+- **Amendments name their version.** An amendment of a draft states the version it was made from; a stale one is refused with 409, so two editors cannot silently overwrite each other.
+- **Proposals.** A firm that received an object may propose values for a small allow-list of its fields (fixed versions, remediation). A proposal is never distributed and carries no objects; only the object's owner sees it besides the proposer and ISAC reviewers, and only the owner takes it up, by filing its own new version.
 
-**Enrichment is a script.** The KEV enrichment script runs as the ISAC's automation identity and files ordinary submissions for an editor to review. AIVS has no background enrichment service and no new outbound connections from the stack.
+**Enrichment is a script.** The KEV enrichment script and the exploitability-condition import (`scripts/import-conditions.py`, from CVE 5.x and OSV records) run as the ISAC's automation identity and leave drafts that an editor sends on. AIVS has no background enrichment service. The stack's outbound connections are member webhooks plus, each opt-in per deployment, SMTP for digests, IMAPS for email intake, the controlled model endpoint, and the member SSO issuer.
 
 **Reading depth.** The vulnerability page renders at three depths: `guided` (plain language, no STIX names), `standard`, and `technical` (raw STIX). The page opens from any id the vulnerability has: STIX id, CVE or vendor advisory id. A link pasted into a ticket keeps working after a CVE attaches.
 
@@ -163,7 +167,7 @@ Each condition says how to check it and which VEX justification applies if it do
 **TAXII 2.1.**
 - Members' existing TIPs connect with a certificate and a collection id. No bespoke client is needed.
 - A TAXII inbox accepts STIX posted by a member, once an ISAC editor has opened that circle's inbox. Every inbox starts closed, and the switch is audited. Every post becomes an ordinary submission under a machine identity and goes to review.
-- The `aivs` CLI (`enroll`, `poll`, `submit`, `ack`) is a reference client.
+- The `aivs` CLI (`enroll`, `whoami`, `collections`, `poll`, `submit`, `submissions`, `ack`, `receipts`) is a reference client.
 
 **Notifications.**
 - Contentless webhooks fire when content becomes visible: at distribution with no embargo, or at embargo release.
@@ -187,6 +191,12 @@ Each condition says how to check it and which VEX justification applies if it do
 - **Member evidence pack:** content-hashed, per vulnerability, showing what reached the firm, when, its receipts, and its posture.
 - **Lead-time statement:** each firm sees how early it knew compared with NVD and KEV. The ISAC sees only a sector median, withheld below k.
 
+**Email to draft.** A member's person may email a finding to the ISAC's intake mailbox. The mailbox is pulled over verified TLS, never listened on. A message from a registered person, at an address in one of the firm's recorded mail domains, becomes a draft for that firm, and nothing moves until a person submits it in the portal, where the first pass reads it. Refused messages get no reply.
+
+**Text documents.** Advisories and RFI responses are written as plain-text documents with immutable versions and comments, each sealed under the document's own key. A document's owner shares it by grant (an organisation or a person, view or edit, with an expiry), naming only firms it shares an active circle with, found by the firm's sharing code or a picker as the deployment chooses. Finishing a document closes every outside grant and files a STIX `report` through the ordinary pipeline; from then on whoever may read the report may read the body.
+
+**Search.** Members search the content they may read and nothing else: only each object's latest visible version, revoked objects skipped, with no totals, ranking or snippets that could describe what they cannot see.
+
 ---
 
 ## 5. Standards
@@ -196,12 +206,12 @@ Rule: adopt each standard's vocabulary verbatim, add only where nothing exists, 
 | Standard | How AIVS uses it | Status |
 |---|---|---|
 | **STIX 2.1** | The canonical model; every intelligence object, plus AIVS extensions 1.0/2.0 and provenance | Built |
-| **TAXII 2.1** | Delivery to members' TIPs; inbox for member contributions | Built (inbox built; polling members' own TAXII servers planned, Phase O) |
+| **TAXII 2.1** | Delivery to members' TIPs; inbox for member contributions | Built (inbox built; polling members' own TAXII servers planned, unscheduled) |
 | **TLP 2.0** | Circle floors, object markings, session ceilings | Built (MSSP ceiling planned, K) |
-| **CVE / CVE 5.x** | Ids as references; `cve_status` for the pre-CVE phase (ours); 5.x `affected[]` details for exploitability | Ids built; 5.x detail intake planned (N) |
+| **CVE / CVE 5.x** | Ids as references; `cve_status` for the pre-CVE phase (ours); 5.x `affected[]` details for exploitability | Built (5.x and OSV details imported by `scripts/import-conditions.py`) |
 | **NVD** | References on the canonical object; our values kept beside NVD's, with `isac_assessment` (confirms, adds, contradicts) | References and assessment built; future NVD record types attach without a model change |
 | **CWE** | Ids as references; used in duplicate detection | Built |
-| **CVSS** | v4 and v3.1 vector strings | Built |
+| **CVSS** | v4 and v3.x vector strings | Built |
 | **SSVC** | CISA decision points on vulnerabilities; coordinator tree sets default review priority | Built (per-member deployer tree is Tier 2) |
 | **EPSS** | FIRST's score, percentile and date fields | Fields built; enrichment deferred until an analyst asks |
 | **CISA KEV** | Listing fields; KEV enrichment script; lead-time baseline | Built |
@@ -209,7 +219,7 @@ Rule: adopt each standard's vocabulary verbatim, add only where nothing exists, 
 | **VEX / OpenVEX** | Member posture statements; OpenVEX export | Built (CSAF VEX export not yet) |
 | **CPE / purl / vers** | Affected products and version ranges; free-text versions refused | Built |
 | **ATT&CK / CAPEC** | Ids on attack patterns, format-checked | Built (fraud typology Tier 2) |
-| **OSV / GHSA** | Vulnerable symbols for exploitability; OSV JSON export | Planned (N) |
+| **OSV / GHSA** | Vulnerable symbols for exploitability; OSV JSON export | OSV import and export built; GHSA planned |
 | **Sigma / YARA / Snort / Suricata (+ KQL, SPL)** | Indicator pattern types; CSV IoC pack | Built; Sigma conversion per SIEM dialect blocked (every pySigma release depends on a package with an open, unfixed advisory) |
 | **OIDC** | Member sign-in through the ISAC's IdP, with second factor | Built (member tenant, Phase M); staff tenant and passkeys designed |
 | **SCIM 2.0** | User and group provisioning and deprovisioning from the ISAC's directory | Planned (L) |
@@ -231,7 +241,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 |---|---|---|
 | `isac_analyst` | Work the review queue; see every submission's record and receipts; assign; recommend; draft an ISAC filing | Validate, distribute, set embargoes, reveal; submit, amend or withdraw the ISAC's own filings, including by one-click |
 | `isac_editor` | Every verb on the ISAC's own filings (no certificate alone holds them); validate, distribute (including bulk), set, extend or release embargoes; open a circle's TAXII inbox; create circles and set floors; reveal an anonymous submitter (with reason, audited); pause or resume distribution; quarantine or reconnect; post-moderation; proxy filing; sector events | Read a circle's feed without visibly joining it; acknowledge for a member |
-| `isac_membership` | Enrol, activate, suspend, offboard; legal holds; circle rosters; register and revoke any certificate; quarantine or reconnect; status page | **Read any submission** |
+| `isac_membership` | Enrol, activate, suspend, offboard; legal holds; circle rosters; register and revoke any certificate; quarantine or reconnect; record a firm's mail domains; map a firm to its directory group; status page | **Read any submission** |
 | `system_admin` | Run the instance: operators, settings, status page; pause; quarantine | Any editorial verb (it used to hold all of them) |
 | `auditor` | Read the audit trail and receipts as a hash-chained cursor stream a SIEM can poll; instance-wide at the ISAC, own-organisation at a member | Anything else; it is held alone and must have an end date |
 
@@ -239,8 +249,8 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 
 | Role | May | May not |
 |---|---|---|
-| `analyst` | Draft and submit; read its circles; one-click responses; acknowledge; see its own submissions' telemetry | Administer its organisation |
-| `org_admin` | Everything an analyst can; manage its own organisation's people and certificates; self-quarantine ("we are compromised, cut us off") | Reconnect itself; act on another organisation |
+| `analyst` | Draft and submit; read its circles; one-click responses; acknowledge; see its own submissions' telemetry; write and share text documents; propose values on objects it received | Administer its organisation |
+| `org_admin` | Everything an analyst can; manage its own organisation's certificates, webhooks and sharing code; self-quarantine ("we are compromised, cut us off") | Reconnect itself; act on another organisation |
 | Circle role `member` / `contributor` | Read / read and contribute in a given circle | Admit anyone to the circle |
 
 **Organisation types**
@@ -274,7 +284,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 
 **Authorization**
 - One policy module decides every authorization question, deny by default.
-- A test matrix sends 14 kinds of caller to every route class and fails if a role gains or loses a power.
+- A test matrix sends 18 kinds of caller to every route class and fails if a role gains or loses a power.
 
 **Audit and proof**
 - An append-only audit trail and workflow history, enforced by database triggers and grants, not by convention.
@@ -286,7 +296,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 - Offboarding: deletes operational rows, keeps evidence and content, ends credentials, closes memberships and pseudonymises people. A legal hold overrides the deletion.
 
 **Detections on the platform itself**
-- The rules cover bulk retrieval, bursts of 404s, authentication and TOTP failures, unusual auditor reads, contribution floods, an editor's first distribution to a circle, and degraded components.
+- The rules cover bulk retrieval, bursts of 404s, authentication, login and TOTP failures, unusual auditor reads and an auditor outside the audit stream, contribution floods, posture-export and evidence-pack bursts, an editor's first distribution to a circle, anonymity reveals, filer and owner-tag mismatches, a pause, a bootstrap, an offboarding or quarantine, an unavailable signing key, and degraded components (`services/detections.py`).
 - Alerts go out as contentless webhooks, OCSF and CEF.
 
 **Secrets and cryptography**
@@ -303,7 +313,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 - A submitter's claim of discovery scope cannot be verified. The controls are review, contract and reviewer training.
 - A stolen but valid certificate looks like its owner. Detection catches heavy readers only.
 - The instance concentrates embargoed vulnerabilities affecting systemically important firms. Operational discipline at the host is a larger risk than the code.
-- Content (`stix_objects.raw`) is not encrypted by the application. It relies on volume and backup encryption; BYOK is deferred.
+- STIX content (`stix_objects.raw`) is not encrypted by the application. It relies on volume and backup encryption; BYOK is deferred. Text documents are sealed by the application, but under keys the server holds, so this protects backups and database readers, not against the host.
 - Anyone inside the container network who holds the proxy shared secret can forge any identity.
 - A member browser taken over reads that firm's AMBER+STRICT content until the session ends, because IdP back-channel logout is not built. The ISAC's member IdP tenant is in the trusted base.
 - Anonymity cannot sanitise free text, and exports cannot be recalled once downloaded.
@@ -313,7 +323,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 
 ## 8. Where it stands and what's next
 
-**Build order:** A → B → C → D → E → M → F → H → P → N → O → G → I → K → L.
+**Build order:** A → B → C → D → E → M → F → H → P → N → O → G → I → K → L. Everything up to I is built; K and the rest of L remain.
 
 **Built**
 
@@ -324,21 +334,22 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 | C | Refactor, then complexity gates |
 | D | Restated goal, reserved disclosure scopes, intel model and requirement docs |
 | E | Contributions on public CVEs: canonical page, readiness, disclosure split, vendor coordination circles, one-click, fast lane and post-moderation, TAXII inbox, proxy filing, KEV enrichment, telemetry |
-| M | Member SSO over ordinary TLS |
+| M | Member SSO over ordinary TLS; just-in-time provisioning can be switched off per deployment |
 | F | Reading depth, print, IoC pack, lead time; Sigma conversion blocked |
 | H | VEX posture and OpenVEX export, evidence pack, auditor role, offboarding and legal hold, notification cadence and digest, sector events, connection health, sandbox circles |
+| P | Anonymous to members by default on every door; the anonymity choice fixed by an object's first version; who filed what held in a separate `attribution` schema, with keyed owner tags, that the member-facing database login cannot query; staff and member database logins |
+| N | Exploitability conditions on `note`s, a computed per-caller view, an API, the condition import script and OSV export; posture pre-fill as a suggestion only |
+| O | First-pass triage within seconds with field-level returns; controlled-model reads in shadow; email-to-draft; automation's filings left as drafts for an editor |
 | G | The repository is public on GitHub, done ahead of its place in the order |
+| I | Text documents with immutable sealed versions, comments, document-only grants with expiry and sharing codes; finishing files a STIX `report`; versioned amendments (409 when stale) and proposals on received objects |
+| — | Search over what the caller may read (SF-11) |
 
 **Remaining, in order**
 
 | Phase | One line |
 |---|---|
-| **P** | Who submitted it: anonymous to members by default on every door; the anonymity choice fixed by an object's first version; submitter identity treated as RED and kept in a separate `attribution` schema that member-facing database roles cannot query at all. |
-| **N** | Exploitability research for AppSec: typed, machine-readable conditions (function, platform, configuration, version, exposure) carried on `note`s, a computed per-caller view, an API and OSV export, posture pre-fill as a suggestion only. |
-| **O** | Automated intake and first-pass triage: deterministic checks first (completeness, consistency, duplicates, scope), optional controlled-model checks in shadow mode, field-level "needs changes" feedback to the member within seconds. Automation routes and annotates; it never validates or deletes. Adds email-to-draft and polling members' own TAXII feeds. |
-| **I** | Text documents (advisories, RFI responses) with immutable versions, comments, structured proposals, document-only grants (view or edit, with expiry), and a per-document encryption key; a finished document becomes a STIX `report` through the ordinary pipeline. |
 | **K** | Approved-MSSP programme: ISAC-admitted, two-party delegation, one provider certificate per member it acts for, capped at AMBER, never STRICT or RED, no bulk export. |
-| **L** | Directory integration: OIDC with group claims and SCIM from the ISAC's AD or Entra ID; directory groups as a membership source for circles (never the admission authority); roles derived by an ISAC-owned mapping, with `system_admin` never granted by a claim alone. |
+| **L** | Directory integration, the rest of it: mapping a firm to its directory group is built (SF-65); SCIM from the ISAC's AD or Entra ID; directory groups as a membership source for circles (never the admission authority); roles derived by an ISAC-owned mapping, with `system_admin` never granted by a claim alone. |
 
 **Tier 2: designed, built when a member asks**
 - Real-time co-editing (Yjs, per-message authorisation, encrypted update log).
@@ -351,6 +362,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 - Academic research access.
 - Fraud lanes: TTPs, and separately the PII-bearing entities under §314(b).
 - BYOK sealed content, with a hybrid post-quantum key wrap.
+- Polling members' own TAXII servers.
 - Federation between instances, private set intersection for cross-ISAC correlation, passkeys, image signing, and the GOLD EAGLE/VINCE CVE handoff.
 
 **Owned roadmap items outside the tiers**
@@ -365,8 +377,5 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 
 ### Open points
 
-1. **Anonymity is the default only for one-click contributions today.** The ordinary submission schema still defaults to attributed. Making it the default everywhere, with submitter identity held in a separate schema, is Phase P.
-2. **The coordinated embargo release is not built.** The `coordinated` embargo policy is documented as advisory in both extension schemas: the server never releases on a vendor's acknowledgement. Building that release, or refusing the value at ingest, is a plan item.
-3. **Phase G is done out of order.** The plan places it after O, but the repository is already public.
-4. **A member auditor cannot be created yet.** The role is enforced, but operators are created only from the host for the ISAC (threat model R21, pending Phase L).
-5. **Automation's own filings will need an editor too** (Mike, Q35, 2026-10-15), as the ISAC's do since T12. The KEV script then leaves drafts for an editor to send, and editors get a list of drafts waiting for them (Q36). Both are queued.
+1. **The coordinated embargo release is not built.** The `coordinated` embargo policy is documented as advisory in both extension schemas: the server never releases on a vendor's acknowledgement. Building that release, or refusing the value at ingest, is a plan item.
+2. **A member auditor cannot be created yet.** The role is enforced, but operators are created only from the host for the ISAC or by SSO's first sign-in, always as an analyst (threat model R21).

@@ -7,10 +7,11 @@ verification work defenders do — with the ISAC, its members and vendors
 creating, cultivating, reviewing and distributing it together. It is deployed
 as "ISAC-in-a-box": one instance, one ISAC, one tenant.
 
-What is built today is the first stage of that life: structured, embargoed
-early warning about AI-discovered vulnerabilities, carried between a hosting
-ISAC and its member firms in the window *before* a CVE exists. The later
-stages reuse its machinery — circles, embargoes, attribution, receipts, the
+It began with the first stage of that life: structured, embargoed early
+warning about AI-discovered vulnerabilities, carried between a hosting ISAC and
+its member firms in the window *before* a CVE exists. Contributions on public
+CVEs, exploitability conditions, postures, text documents and the rest are
+built on it, and reuse its machinery — circles, embargoes, attribution, receipts, the
 editorial checkpoint — rather than adding a second one. The README's status
 table says which stages are built, designed or planned.
 
@@ -34,8 +35,8 @@ containing three distributable packages.
 | Package | Installed by | Responsibility |
 | --- | --- | --- |
 | `aivs-schemas` | server, client, **and member firms** | The shared contract: vocabulary enums, the submission state machine, TLP 2.0 marking constants, and the AIVS STIX 2.1 property-extension with its JSON Schema and typed builders. |
-| `aivs-server` | the hosting ISAC only | TAXII 2.1 endpoints, the native REST API, the analyst portal, the authorization decision point, the audit writer, and webhook delivery. |
-| `aivs-client` | member firms | Reference Python SDK and the `aivs` CLI: local key/CSR generation, cursor-tracking polling, submission, acknowledgment. |
+| `aivs-server` | the hosting ISAC only | TAXII 2.1 endpoints and inbox, the native REST API, the portal (staff, member and SSO), the authorization decision point, the audit writer, and the background jobs (§11): embargo release, notifications and digests, triage, model reads, email intake, count snapshots, detections. |
+| `aivs-client` | member firms | Reference Python SDK and the `aivs` CLI: local key/CSR generation, cursor-tracking polling, submission, acknowledgment, receipts. |
 
 `aivs-schemas` is deliberately dependency-thin (`pydantic`, `stix2`,
 `jsonschema` — nothing else). Its own `pyproject.toml` records why: member firms
@@ -54,8 +55,10 @@ transition or a valid marking is.
   plain dictionaries or the typed builders. `stix2` ships no type stubs, and
   `mypy` is configured `strict`; confining the untyped surface to one reviewable
   file is the point.
-- **`auth/policy.py` is the only place authorization is decided.** Routers call
-  its predicates; they never re-implement a rule inline. See
+- **`auth/policy.py` is where authorization is decided.** Routers call its
+  predicates; they never re-implement a rule inline. Two resources carry rules
+  that depend on rows, and decide them in their own service: document grants
+  (`services/documents.py`) and proposals (`services/proposals.py`). See
   [`authz-model.md`](authz-model.md).
 - **`AuthContext` holds identity, not permission.** It is a frozen dataclass with
   no method answering "may they do this" — that separation is what makes the
@@ -73,8 +76,17 @@ or `contributor`. Each circle is projected outward as one TAXII
 and moves it to `submitted`. The hosting ISAC reviews it, moves it to
 `validated`, then to `distributed`; distribution writes one **distribution** row
 per (STIX object × circle). Reads are gated on those rows. Every retrieval writes
-an **acknowledgment**; every security-relevant action writes an **audit log**
-row. Neither table can be updated or deleted.
+an **acknowledgment** (a receipt); every security-relevant action writes an
+**audit log** row, which cannot be updated or deleted.
+
+Beside that core: who filed each submission lives apart, in the `attribution`
+schema, and the member path asks "is this mine?" through a keyed owner tag
+(§9). A submission's first pass and any model reading are recorded per hand-in
+(`submission_triage`, `model_reads`). A member's posture per vulnerability, its
+notices and digests, and the published counts are their own tables. **Text
+documents** have sealed versions, comments, grants and read receipts; a
+**proposal** is a submission of kind `proposal` with a side row and no STIX
+objects. `data-inventory.md` lists every table.
 
 ```
 Organization ──< CircleMembership >── Circle ──< TaxiiCollection
@@ -129,8 +141,8 @@ found this".
 Two properties of this diagram are structural controls, not conveniences:
 
 **`validated` and `distributed` are reserved to the hosting ISAC.**
-`auth.policy.can_transition_submission` grants those two targets only to a system
-administrator. This is the human checkpoint that keeps AIVS clear of the
+`auth.policy.can_transition_submission` grants those two targets only to an
+ISAC editor (`is_isac_editor`): a person, signed in, never a certificate. This is the human checkpoint that keeps AIVS clear of the
 coordinated-disclosure consent problem: a member firm can upload content, but it
 can never distribute it. Content reaches other members only when the ISAC has
 decided it should. Combined with the `discovery_scope` field (see below), this is
@@ -180,7 +192,7 @@ gets the refusal a nonexistent one does.
 
 ## 4. Request lifecycle
 
-Two authenticated call shapes exist, and they share an authorization path.
+Four ways in exist (`AuthMethod`: `mtls`, `portal_session`, `sso_session`, `email`), and they share an authorization path. The two below carry almost all traffic; member SSO is in [`identity-federation.md`](identity-federation.md), and email intake is a background job that builds a context for the sender (§11).
 
 ### 4.1 Machine-to-machine (TAXII and native API)
 
@@ -246,13 +258,18 @@ not hand an attacker live sessions.
 
 From step 3 onward the path is identical to the machine path: the same
 `AuthContext`, the same `auth.policy` predicates, the same audit writer. The
-context records `auth_method` (`mtls` or `portal_session`) and, for humans,
-`operator_id` and `operator_role`.
+context records `auth_method` and, for humans, `operator_id` and
+`operator_roles` (a set).
+
+Identity is resolved on the staff database login; the request then runs on the
+member login, which is refused the `attribution` schema and every write a member
+path has no business making. A refused privilege surfaces as
+`PrivilegeRefusedError`, not as a silent empty result.
 
 ### 4.3 Failure paths
 
 Rejections are deliberately uninformative to the caller and precise in the log.
-`CertificateRejection.reason` and `PolicyDenied.reason` are short stable tokens
+`CertificateRejection.reason` and `PolicyDeniedError.reason` are short stable tokens
 (`untrusted_proxy_peer`, `certificate_expired`, `circle_read`, …) written to the
 audit log and never returned in the HTTP response. Telling an unauthenticated
 client exactly which of several checks it failed helps only the attacker.
@@ -288,10 +305,11 @@ Facts worth stating precisely:
 
 - `taxii_collections.circle_id` is a foreign key with no unique constraint. The
   schema therefore permits several collections over one circle; v1 creates one.
-- **`can_write` defaults to `false`.** TAXII `POST /objects/` is not the normal
-  intake path. Submission goes through the native API, because the workflow needs
-  a `discovery_scope`, a TLP, an anonymization choice, and an embargo — none of
-  which TAXII has a place for.
+- **`can_write` defaults to `false`.** An ISAC editor opens a circle's TAXII
+  inbox per circle; a POST then becomes one anonymous submission, filed as
+  `disclosed_third_party` at the circle's floor and sent to review
+  (`services/inbox.py`, [`taxii-mapping.md`](taxii-mapping.md)). A member's own
+  pre-CVE finding still comes through the native API, which asks for a scope.
 - The collection `id` is a UUID and is stable for the life of the deployment,
   because members hard-code it in their client configuration.
 - `circles.minimum_tlp` is a structural floor: a submission may not be
@@ -347,23 +365,29 @@ time if that is later — and never rewritten. An embargoed object exists in
 That, in turn, is what makes embargo enforcement safe:
 
 ```python
-# auth/policy.py — distribution_visibility_clause
+# auth/policy.py — visible_content_clause, in outline
 and_(
-    Distribution.circle_id.in_(circle_ids),
+    Distribution.circle_id == circle_id,        # for each circle the caller holds
+    Distribution.date_added within one of the caller's membership intervals,
     Distribution.date_added <= now,
     Submission.state.in_(tuple(VISIBLE_SUBMISSION_STATES)),
+    distribution is not paused instance-wide,
 )
 ```
 
+`distribution_visibility_clause` adds the caller's TLP ceiling, and is empty
+for an inactive caller.
+
 The read-time comparison `date_added <= now` **is** the embargo gate. The
 sweeper that flips `embargoes.status` is a convenience for operator visibility
-and the audit trail, not the enforcement point. If it dies, nothing leaks early
+and the audit trail, not the enforcement point. (It can also *hold* a timer whose
+content no longer passes the distribution-time rules, which only ever delays.) If it dies, nothing leaks early
 and the backlog self-heals on restart. There is no code path in which a stalled
 background job releases content, and none in which a crashed one withholds it
 past its time.
 
 The sweeper is a plain `asyncio` task on the application lifespan
-(`main._embargo_sweeper`), running every `AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS`.
+(`main._sweep_embargoes`, one of the `background_components`), running every `AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS`.
 A scheduling framework was considered and rejected: this is one `await
 asyncio.sleep` around one idempotent query, and the dependency would land in
 every member firm's software bill of materials for that. It logs and continues
@@ -372,7 +396,7 @@ hit a transient database error would be a far worse outcome than a stale status
 column.
 
 The supporting index is `ix_distributions_circle_paging` on
-`(circle_id, date_added, id)`. Its column order mirrors the `ORDER BY` in the
+`(circle_id, date_added, seq)`. Its column order mirrors the `ORDER BY` in the
 TAXII objects handler exactly. The model file says so, and it means it: changing
 one without the other silently turns every member poll into a sequential scan.
 
@@ -392,12 +416,17 @@ table migration, and a member's object round-trips byte-identical rather than
 being lossily reassembled from relational columns. A GIN index on `raw` supports
 containment queries.
 
-`(stix_id, modified)` is unique — that pair is a STIX *version*, and it is
-exactly what TAXII's `match[version]` filter selects on.
+`(submission_id, stix_id, modified)` is unique. `(stix_id, modified)` is a STIX
+*version*, and it is what TAXII's `match[version]` filter selects on; it is
+deliberately not unique across submissions, so that a member reusing an id
+learns nothing about another member's object.
 
 **Nothing of evidentiary value is deletable.** Foreign keys are `RESTRICT`, not
-`CASCADE`, except for genuine ephemera (`portal_sessions`, `webhook_deliveries`)
-and pure configuration (`webhooks`, `circle_memberships`). The receipts,
+`CASCADE`, except for genuine ephemera (`portal_sessions`, `webhook_deliveries`,
+`pending_notices`, `email_deliveries`), rows that live and die with their parent
+(`submission_milestones`, `org_postures`), and `webhooks` and
+`circle_memberships`. Membership intervals are evidence of who could see what;
+no code path deletes a circle, so the cascade there is reachable only by hand. The receipts,
 transitions, and audit trail are the product's regulatory value; a stray cascade
 that quietly erased them would be a defect, not a convenience.
 
@@ -407,11 +436,15 @@ or submission is later altered. Constraining it would couple the record of
 history to the current state of the world — precisely what an audit log must not
 do.
 
-**Two tables are append-only in the database, not by convention.** Migration
-`c185fd428721` puts a `BEFORE UPDATE / DELETE / TRUNCATE` trigger on `audit_log`
-and `submission_transitions` that raises `insufficient_privilege`, and revokes
-those privileges from `PUBLIC`; where `AIVS_APP_DB_ROLE` is set, the application
-role is granted only `INSERT` and `SELECT` (plus `USAGE` on the id sequences).
+**Evidence tables are append-only in the database, not by convention.**
+Migration `c185fd428721` first put a `BEFORE UPDATE / DELETE / TRUNCATE` trigger
+(`aivs_deny_mutation`) on `audit_log` and `submission_transitions` that raises
+`insufficient_privilege`; later migrations added it to `audit_stream_modes`,
+`attribution.submitters`, `model_reads`, `document_versions`,
+`document_comments` and `document_reads`. After every upgrade `db/grants.py`
+grants the application's logins only `INSERT` and `SELECT` on those tables.
+Receipts (`acknowledgments`) are not among them: they are deduplicated per day
+and channel, so they are written and kept, but not trigger-protected.
 The triggers are `FOR EACH STATEMENT`, not `FOR EACH ROW`, so a probing
 `DELETE FROM audit_log WHERE id = 1` fails identically whether or not that row
 exists — the attempt is an error, never a silent no-op.
@@ -482,8 +515,11 @@ is frozen, and is constructed exactly once per process.
 
 - **Every default is the safe value**, including `environment`, which defaults to
   `production`. A deployment that forgets a setting gets the strict behaviour.
-- `extra="forbid"`: an unrecognised `AIVS_*` variable is a typo, and typos in
-  security config are silent failures — the process refuses to start instead.
+- `extra="forbid"` refuses unknown keyword arguments. It does **not** refuse an
+  unrecognised `AIVS_*` environment variable: pydantic-settings reads only the
+  names it knows from the environment, so a misspelt setting is silently
+  ignored and its default applies. `python -m aivs_server.config` prints what
+  was read; check it after any change.
 - Secrets are `SecretStr`, so an accidental `repr`, log line, or error page
   prints `**********`. There is deliberately no `.env` support in production.
 - `validate_production_posture()` refuses to construct `Settings` for any
@@ -493,8 +529,10 @@ is frozen, and is constructed exactly once per process.
   `/0` `trusted_proxy_cidrs`, renamed identity headers, a non-HTTPS
   `public_base_url`, `log_level = DEBUG` (which may record request bodies),
   inverted page sizes, a key-encryption key from the environment or not in a
-  `0600` file, no pinned issuing CA, or one value for both the session secret
-  and the proxy secret.
+  `0600` file, no attribution key file or one equal to the key-encryption key,
+  no member database URL or one on the staff role, an incomplete or non-HTTPS
+  SSO issuer, SMTP, IMAP or model API secrets not read from files, no pinned
+  issuing CA, or one value for both the session secret and the proxy secret.
 - `python -m aivs_server.config` validates configuration and prints a redacted
   summary — usable as a container healthcheck or a pre-cutover check.
 
@@ -504,8 +542,20 @@ is frozen, and is constructed exactly once per process.
 
 | Component | Purpose | Failure behaviour |
 | --- | --- | --- |
-| Embargo sweeper (APScheduler, `AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS`, default 30s) | Flips `embargoes.status` to `released` and fires notifications when `release_at` passes; holds a pending embargo whose content no longer passes the distribution-time rules. | Not the enforcement point. Content becomes visible on the `date_added <= now` comparison regardless. A dead sweeper delays *notification*, not *release* -- and cannot hold, so a rule that stops holding while it is down is reported at release (`content_problem`), not prevented. |
-| Webhook delivery (`notify/`) | HMAC-signed POSTs to member-registered HTTPS endpoints. | Retried up to `AIVS_WEBHOOK_MAX_ATTEMPTS` (default 5) with a `AIVS_WEBHOOK_TIMEOUT_SECONDS` (default 5s) timeout; `consecutive_failures` tracked per webhook; every attempt recorded in `webhook_deliveries`. |
+| Embargo sweeper (`embargo_sweeper`, `AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS`, default 30s) | Flips `embargoes.status` to `released` and fires notifications when `release_at` passes; holds a pending embargo whose content no longer passes the distribution-time rules. | Not the enforcement point. Content becomes visible on the `date_added <= now` comparison regardless. A dead sweeper delays *notification*, not *release* -- and cannot hold, so a rule that stops holding while it is down is reported at release (`content_problem`), not prevented. |
+| Webhook delivery (`webhook_dispatcher`, `notify/`) | HMAC-signed POSTs to member-registered HTTPS endpoints. | Retried up to `AIVS_WEBHOOK_MAX_ATTEMPTS` (default 5) with a `AIVS_WEBHOOK_TIMEOUT_SECONDS` (default 5s) timeout; `consecutive_failures` tracked per webhook; every attempt recorded in `webhook_deliveries`. |
+| `notification_digest` | Coalesces hourly and daily notices into one contentless digest per member. | Notices wait; nothing is lost. |
+| `email_dispatcher` | Sends digests by SMTP, when the digest-email overlay configures a relay. | Retried; each attempt recorded in `email_deliveries`. |
+| `published_counts` | Publishes the k-suppressed count snapshots telemetry and postures read. | Readers see the previous snapshot. |
+| `detections` | Runs the platform detection rules over the audit trail. | Alerts are late, not lost. |
+| `triage` | The first pass over each submission handed to the ISAC. | Submissions wait in `submitted`; nothing is returned or advanced. |
+| `model_triage` | The controlled model's shadow read, when a provider is configured. | Records an error or skip; decides nothing either way. |
+| `email_intake` | Pulls the intake mailbox and turns accepted messages into drafts, when configured. | Messages stay in the mailbox for the next run. |
+| `audit_read_summary` | Writes one `audit.read.summary` row per reader of the audit trail, so a SIEM sees reads the stream does not serve one by one. | The summary is late; the watermark is in the rows, so nothing is counted twice. |
+
+Every job runs through `run_periodically`, reports into `/readyz`, `/metrics`
+and the status page by name, and logs and continues on failure. The jobs that
+announce or publish check the instance pause themselves.
 
 Webhook URLs are constrained to `https://` by a database check constraint, and
 delivery is SSRF-guarded: private and loopback targets are refused unless
@@ -521,3 +571,6 @@ start with in any environment but `dev`.
 - [`stix-extension.md`](stix-extension.md) — the pre-CVE property extension
 - [`taxii-mapping.md`](taxii-mapping.md) — TAXII 2.1 conformance details
 - [`deployment-topology.md`](deployment-topology.md) — network layers and PKI
+- [`intel-model.md`](intel-model.md) — what the system holds, and the vocabularies
+- [`data-inventory.md`](data-inventory.md) — every table, its class, and what happens when a member leaves
+- [`security-requirements.md`](security-requirements.md) — the requirements, each pinned to a test

@@ -9,8 +9,10 @@ through CVE issuance and enrichment, to the detection, mitigation, control and
 verification work defenders do — with the ISAC, its members and vendors
 creating, cultivating, reviewing and distributing it together.
 
-That is the goal. What exists today is the front of it: **pre-CVE early
-warning**, with the trust machinery every later stage reuses — circles,
+That is the goal. It began at the front, **pre-CVE early warning**, and has
+grown along it: contributions on public CVEs, exploitability conditions, member
+postures and evidence packs, text documents, and member sign-in by SSO — all on
+the trust machinery every stage reuses — circles,
 server-enforced embargoes, anonymity, receipts, and a human editorial
 checkpoint. The [status table](#status) says what is built, what is designed,
 and what is planned. This README describes a feature as present only when it is
@@ -90,8 +92,8 @@ A single-tenant server an ISAC runs for its members:
 
 ### What AIVS accepts, and what it does not
 
-Today it is **not a channel for undisclosed vulnerabilities in uninvolved third
-parties' software.** The server accepts three scopes and refuses every other value:
+It is **not a channel for undisclosed vulnerabilities in uninvolved third
+parties' software.** A member's own finding takes one of three scopes:
 
 | Scope | Meaning |
 | --- | --- |
@@ -172,14 +174,15 @@ one added there lands in a GSIB's software bill of materials.
 | --- | --- |
 | `aivs-schemas` | `enums.py` (vocabulary + submission state machine), `tlp.py` (TLP 2.0 markings), `extension/` (the pre-CVE property extension, its JSON Schema, and typed builders) |
 | `aivs-server` | `auth/policy.py` (the single authorization decision point), `auth/mtls.py` (certificate identity), `db/models.py` (the data model), `audit/log.py` (append-only writer), `taxii/`, `api/`, `portal/`, `services/`, `notify/` |
-| `aivs-client` | `aivs enroll`, `aivs poll`, `aivs submit`, `aivs ack` |
+| `aivs-client` | `aivs enroll`, `whoami`, `collections`, `poll`, `submit`, `submissions`, `ack`, `receipts` |
 
 ---
 
 ## Quickstart
 
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), PostgreSQL 16+ with
-`pgcrypto`, and Docker for the full stack.
+the `btree_gist` extension available (the migrations create it, for the
+membership-interval exclusion constraint), and Docker for the full stack.
 
 ```bash
 git clone <repository-url> && cd AIVulnSharing
@@ -192,8 +195,12 @@ deploy/ca/init-ca.sh --org "Your ISAC" \
   --intermediate-cn "Your ISAC AIVS Issuing CA"
 
 # Configure. Every default is the safe value; AIVS_ENVIRONMENT defaults to
-# "production", so a forgotten setting fails closed rather than open.
+# "production", so a forgotten setting fails closed rather than open. Outside
+# dev the key-encryption key and the attribution key are 0600 files
+# (AIVS_SECRET_ENCRYPTION_KEY_FILE, AIVS_ATTRIBUTION_KEY_FILE). The app reads
+# only the environment, never a .env file, so export it into this shell:
 $EDITOR .env
+set -a; . ./.env; set +a
 uv run python -m aivs_server.config     # → configuration OK for environment=...
 
 # Schema, migrating as the database owner. Naming the app's two logins (plain
@@ -224,8 +231,8 @@ circles.
 
 ```console
 $ pip install aivs-client
-$ aivs enroll --org meridian-global            # key + CSR generated locally
-$ aivs poll --collection section9 --since auto # NDJSON STIX on stdout
+$ aivs enroll meridian-global                  # key + CSR generated locally
+$ aivs poll <collection-id>                    # NDJSON STIX on stdout; resumes from the cursor
 ```
 
 The private key never leaves your machine; only the CSR is sent to the ISAC.
@@ -237,8 +244,9 @@ Start at [`docs/onboarding.md`](docs/onboarding.md).
 uv run pytest                        # everything
 uv run pytest -m authz               # the deny-by-default authorization proof
 uv run pytest -m conformance         # TAXII 2.1 / STIX 2.1 conformance
-uv run pytest -m "not db and not e2e"   # no database required
-uv run ruff check . && uv run mypy . && uv run bandit -c pyproject.toml -r packages
+# Every test needs PostgreSQL: the autouse cleanup opens the test database.
+# The full set of gates CI runs is in CLAUDE.md §2.
+uv run ruff check . && uv run mypy packages/aivs-schemas/src packages/aivs-server/src packages/aivs-client/src
 ```
 
 ---
@@ -247,6 +255,8 @@ uv run ruff check . && uv run mypy . && uv run bandit -c pyproject.toml -r packa
 
 | Document | For |
 | --- | --- |
+| [System overview](docs/system-overview.md) | Goals, tenets and how it works, in one read; where it stands |
+| [Intel model](docs/intel-model.md) | What the system holds: lanes, the canonical vulnerability, vocabularies, postures, documents |
 | [Architecture](docs/architecture.md) | How the system fits together, the request lifecycle, and why `distributions` is materialised rather than computed |
 | [Threat model](docs/threat-model.md) | STRIDE per trust boundary, with an honest residual-risk register |
 | [Authorization model](docs/authz-model.md) | Organizations, circles, roles, and the full subject × resource × action matrix |
@@ -255,11 +265,13 @@ uv run ruff check . && uv run mypy . && uv run bandit -c pyproject.toml -r packa
 | [Deployment topology](docs/deployment-topology.md) | Both hosting modes, network layers, PKI and certificate lifecycle |
 | [Onboarding](docs/onboarding.md) | Member-firm-facing: enrolment through first successful poll |
 | [Operator runbook](docs/operator-runbook.md) | ISAC staff: first run, review and distribution, embargoes, backup, incidents |
-| [Identity federation](docs/identity-federation.md) | Two ISAC-operated IdP tenants, OIDC, JIT provisioning, passkeys — design, unbuilt |
+| [Identity federation](docs/identity-federation.md) | Member SSO through the ISAC's IdP (built), JIT provisioning; staff tenant and passkeys designed |
 | [Sharing agreement outline](docs/sharing-agreement-outline.md) | A non-lawyer's skeleton for counsel to draft from |
 | [Encryption design](docs/encryption-design.md) | Content sealed to its recipients (BYOK) — optional and deferred; design, unbuilt |
 | [Post-quantum readiness](docs/pqc-readiness.md) | Every cryptographic use, whether it is quantum-safe, and what changes when |
 | [Data inventory](docs/data-inventory.md) | Every table's data class, what protects it at rest, and what happens when a member leaves |
+| [Security requirements](docs/security-requirements.md) and [non-functional requirements](docs/non-functional-requirements.md) | Each requirement, pinned to the test that proves it |
+| [OWASP Top 10 2025](docs/owasp-top-10-2025.md) | Each category, and where AIVS answers it |
 | [GOLD EAGLE integration](docs/gold-eagle-integration.md) | CVE handoff and return path — design, not scheduled |
 | [Open decisions](docs/open-decisions.md) | Choices not yet made, and the record of those that were |
 | [Commercial terms](docs/commercial-terms.md) | What an ISAC will ask of a hosted or supported deployment — draft for counsel |
@@ -278,7 +290,7 @@ visibility view would make an embargoed object materialise *behind* clients'
 cursors the instant its embargo lifted — every client that had polled since
 distribution would skip it, permanently and silently. The stored timestamp is the
 release instant, and the read-time comparison `date_added <= now` **is** the
-embargo gate. The scheduler that flips embargo status is a convenience; if it
+embargo gate. The sweeper that flips embargo status is a convenience; if it
 dies, nothing leaks early.
 
 **`stix2.parse(allow_custom=False)` does not reject unknown
@@ -286,8 +298,9 @@ dies, nothing leaks early.
 unknown `x-foo-ext` key raises, an unknown `extension-definition--…` key parses
 silently and passes the body through as an opaque dict. Since AIVS redistributes
 what it accepts, that would make it a delivery mechanism for arbitrary
-unvalidated content. `assert_extensions_allowed` enforces an explicit two-entry
-allowlist on every inbound object.
+unvalidated content. `assert_extensions_allowed` enforces an explicit allowlist
+(`ALLOWED_EXTENSION_IDS`: AIVS 1.0 and 2.0, provenance 1.0, TLP 2.0) on every
+inbound object.
 
 **Circle membership governs TAXII visibility even for system administrators.**
 `can_read_circle` has no admin bypass. An ISAC that wants to read a circle joins
@@ -337,7 +350,7 @@ build order, and nothing is built.
 | Hybrid post-quantum TLS key exchange (X25519MLKEM768 first) | Built in the proxy configuration and pinned by test; negotiation verified by hand, end-to-end test planned. See [`pqc-readiness.md`](docs/pqc-readiness.md) |
 | Secrets sealed at rest under a named, rotatable algorithm and key | Built |
 | Reproducible CycloneDX SBOM | Built |
-| Member CLI: `aivs enroll`, `poll`, `submit`, `ack` | Built |
+| Member CLI: `aivs enroll`, `whoami`, `collections`, `poll`, `submit`, `submissions`, `ack`, `receipts` | Built |
 | Federated identity for people (the ISAC's own IdP tenants, passkeys) | Member tenant built (next row); staff tenant and passkeys designed — [`identity-federation.md`](docs/identity-federation.md) |
 | Content sealed to its recipients (BYOK) | Designed; **optional and deferred** — [`encryption-design.md`](docs/encryption-design.md) |
 | GOLD EAGLE CVE handoff and return path | Designed, not scheduled — [`gold-eagle-integration.md`](docs/gold-eagle-integration.md) |
@@ -346,16 +359,22 @@ build order, and nothing is built.
 | Depth ("tell me what to do" through raw objects) on the vulnerability page, print, IoC pack | Built — [`intel-model.md`](docs/intel-model.md) §3.3 |
 | Sigma conversion per member SIEM dialect | Planned — every pySigma release depends on a package with an open advisory and no fix |
 | Member posture (VEX, OpenVEX export), evidence packs, "we've acted", and an auditor role with a cursor stream for the SIEM | Built — [`intel-model.md`](docs/intel-model.md) §3.4; [`operator-runbook.md`](docs/operator-runbook.md) §9.6 |
-| Text documents (advisories) with versions, comments, proposals and document-only grants | Planned |
+| Anonymous by default on every door; who filed what held in a separate `attribution` schema behind keyed owner tags; staff and member database logins | Built — [`data-inventory.md`](docs/data-inventory.md) |
+| Exploitability conditions, the condition import from CVE 5.x and OSV, OSV export | Built — [`intel-model.md`](docs/intel-model.md) §3.5 |
+| First-pass triage with field-level returns; controlled-model reads in shadow; email-to-draft from recorded mail domains | Built — [`operator-runbook.md`](docs/operator-runbook.md) §9.7–9.8 |
+| Text documents (advisories) with sealed versions, comments and document-only grants; a finished document files a STIX `report` | Built — [`intel-model.md`](docs/intel-model.md) §3.6 |
+| Versioned amendments (a stale one is a 409); proposals on received objects, taken up only by the owner | Built — [`intel-model.md`](docs/intel-model.md) §3.6 |
+| Search over what the caller may read | Built |
 | Approved-MSSP programme | Planned |
-| Directory integration with the ISAC's AD / Entra ID | Planned |
+| Directory integration with the ISAC's AD / Entra ID | Firm-to-directory-group mapping built; SCIM and directory-driven circles planned |
 | Platform detections published to the ISAC as STIX sightings; a cryptographic bill of materials beside the SBOM | Planned |
-| Real-time co-editing; fraud TTPs and fraud entities; AI assist (controlled models only) | Later — designed when a member asks |
+| Real-time co-editing; fraud TTPs and fraud entities; AI assist beyond shadow triage (controlled models only) | Later — designed when a member asks |
 
 ### How success will be measured
 
-These are the measures the product is built to move. **None is collected yet**;
-each lists what has to exist before it can be.
+These are the measures the product is built to move. **Only lead time is
+computed** (each firm's own, and a sector median withheld below k); each other
+lists what has to exist before it can be.
 
 | Measure | Why it matters | Collectable once |
 | --- | --- | --- |

@@ -64,6 +64,7 @@ from aivs_server.db.models import (
     WebhookDelivery,
 )
 from aivs_server.db.webhook_lock import deliverable_webhooks
+from aivs_server.notify.event_names import EVENT_SUBMISSION_TELEMETRY
 from aivs_server.services.attribution import submitter_of
 from aivs_server.services.count_snapshots import K_ANONYMITY, publish_if_changed
 from aivs_server.services.member_staff_reads import telemetry_snapshot
@@ -81,7 +82,6 @@ __all__ = [
     "telemetry_basis",
 ]
 
-EVENT_SUBMISSION_TELEMETRY: Final[str] = "submission.telemetry"
 
 #: Named so a reader knows what is coming, rather than reading a zero. Said
 #: without a phase or a date: this text reaches members, and a promise of when

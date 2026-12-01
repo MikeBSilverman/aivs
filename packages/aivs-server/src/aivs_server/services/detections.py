@@ -44,6 +44,7 @@ from aivs_server.db.models import (
 )
 from aivs_server.db.webhook_lock import deliverable_webhooks
 from aivs_server.notify.dispatcher import KEY_UNAVAILABLE_ERROR
+from aivs_server.notify.event_names import EVENT_DETECTION_RAISED
 from aivs_server.observability import HEARTBEATS
 from aivs_server.services.attribution import (
     filings_with_a_wrong_tag,
@@ -66,7 +67,6 @@ __all__ = [
 
 security_logger = logging.getLogger("aivs_server.security")
 
-EVENT_DETECTION_RAISED: Final[str] = "detection.raised"
 
 FILER_MISMATCH: Final[str] = "filer_mismatch"
 OWNER_TAG_MISMATCH: Final[str] = "owner_tag_mismatch"

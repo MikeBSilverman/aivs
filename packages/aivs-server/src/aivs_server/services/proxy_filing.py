@@ -37,6 +37,7 @@ from aivs_server.auth.context import AuthContext
 from aivs_server.auth.policy import can_confirm_proxy_filing, is_isac_editor, require
 from aivs_server.db.models import Organization, Submission, Webhook, WebhookDelivery
 from aivs_server.db.webhook_lock import deliverable_webhooks
+from aivs_server.notify.event_names import EVENT_FILED_ON_BEHALF
 from aivs_server.services.attribution import is_submitted_by
 from aivs_server.services.submissions import (
     ProxyFiling,
@@ -58,7 +59,6 @@ __all__ = [
 #: How long a member has to confirm or withdraw before silence confirms.
 CONFIRM_WITHIN: Final[dt.timedelta] = dt.timedelta(hours=24)
 
-EVENT_FILED_ON_BEHALF: Final[str] = "submission.filed_on_behalf"
 
 _SHA256_HEX: Final[re.Pattern[str]] = re.compile(r"^[0-9a-f]{64}$")
 

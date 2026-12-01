@@ -52,7 +52,8 @@ from aivs_server.db.models import (
     WebhookDelivery,
 )
 from aivs_server.db.webhook_lock import deliverable_webhooks
-from aivs_server.notify.events import EVENT_SUBMISSION_VISIBLE, notice_facts
+from aivs_server.notify.event_names import EVENT_DIGEST, EVENT_SUBMISSION_VISIBLE
+from aivs_server.notify.events import notice_facts
 from aivs_server.services.publication import publication_paused
 
 __all__ = [
@@ -67,7 +68,6 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-EVENT_DIGEST: Final[str] = "submission.digest"
 
 #: The markings whose titles a digest may carry. See the module docstring.
 TITLED_MARKINGS: Final[frozenset[TLP]] = frozenset({TLP.CLEAR, TLP.GREEN})

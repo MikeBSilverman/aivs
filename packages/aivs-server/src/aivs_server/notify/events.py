@@ -66,6 +66,7 @@ from aivs_server.db.models import (
     WebhookDelivery,
 )
 from aivs_server.db.webhook_lock import deliverable_webhooks
+from aivs_server.notify.event_names import EVENT_SUBMISSION_VISIBLE
 from aivs_server.services.attribution import is_submitted_by
 from aivs_server.services.guidance import affected_product_names
 from aivs_server.services.sector_events import subjects_in_open_events
@@ -84,12 +85,6 @@ logger = logging.getLogger(__name__)
 #: At most this many product names on a notice: enough to route on, and a
 #: bound on a list a submitter writes.
 _MAX_PRODUCTS: Final[int] = 20
-
-#: The visibility event. Named for what happened to the *member*
-#: ("this became visible to you") rather than for what the ISAC did
-#: ("distributed"), because the two differ whenever an embargo is involved and
-#: the member's view is the one the notification is about.
-EVENT_SUBMISSION_VISIBLE: Final[str] = "submission.visible"
 
 
 async def circle_ids_for_submission(

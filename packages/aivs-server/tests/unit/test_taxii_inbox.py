@@ -246,16 +246,29 @@ async def test_an_outsider_gets_the_404_an_absent_collection_gets(
     assert hidden.text == absent.text
 
 
-async def test_a_post_that_does_not_say_it_is_taxii_is_refused(client, world):
+@pytest.mark.parametrize(
+    ("content_type", "status_code"),
+    [
+        ("application/json", 415),
+        ("application/taxii+jsonx", 415),
+        ("application/taxii+json;version=2.0", 415),
+        ("application/taxii+json; version=2.1", 202),
+        ("application/taxii+json", 202),
+    ],
+)
+async def test_a_post_that_does_not_say_it_is_taxii_2_1_is_refused(
+    client, world, content_type, status_code
+):
+    """Parsed, not prefix-matched; a missing version is the one version served."""
     response = await post(
         client,
         world,
         world.member.machine,
         [note_about(world.published)],
-        content_type="application/json",
+        content_type=content_type,
     )
 
-    assert response.status_code == 415
+    assert response.status_code == status_code, response.text
 
 
 # ---------------------------------------------------------------------------

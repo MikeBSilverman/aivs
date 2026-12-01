@@ -30,9 +30,11 @@ Rules AIVS follows:
   STIX.
 - On `Accept`, `application/taxii+json` (with or without `version=2.1`),
   `application/*`, `*/*` and an absent header are all accepted.
-- On `Content-Type` the server checks only that the value starts with
-  `application/taxii+json`, so a bare `application/taxii+json` is accepted too.
-  Clients should still send `;version=2.1`. The media-type check runs after the
+- On `Content-Type` the media type must be exactly `application/taxii+json`,
+  and a `version` parameter, if present, must be `2.1`; a bare
+  `application/taxii+json` is taken as 2.1, the only version served. Clients
+  should still send `;version=2.1`. Before 2026-12 the check was a prefix
+  match, which accepted `application/taxii+jsonx` and `version=2.0`. The media-type check runs after the
   write check, so a caller who may not write learns nothing from it.
 - The parameter is written without a space (`;version=2.1`), matching the spec's
   examples.

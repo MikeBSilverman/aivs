@@ -1,0 +1,18 @@
+Mutation M1235: the inbox takes any content type that starts like TAXII
+Re-applies: _require_taxii_content_type as a prefix match (before T17)
+
+Expect red: packages/aivs-server/tests/unit/test_taxii_inbox.py::test_a_post_that_does_not_say_it_is_taxii_2_1_is_refused[application/taxii+jsonx-415]
+Expect red: packages/aivs-server/tests/unit/test_taxii_inbox.py::test_a_post_that_does_not_say_it_is_taxii_2_1_is_refused[application/taxii+json;version=2.0-415]
+
+diff --git a/packages/aivs-server/src/aivs_server/taxii/router.py b/packages/aivs-server/src/aivs_server/taxii/router.py
+--- a/packages/aivs-server/src/aivs_server/taxii/router.py
++++ b/packages/aivs-server/src/aivs_server/taxii/router.py
+@@ -639,7 +639,7 @@
+         for name, _, value in (part.partition("=") for part in parameters)
+         if name.strip().lower() == "version"
+     }
+-    if media.strip().lower() != "application/taxii+json" or not versions <= {"2.1"}:
++    if not request.headers.get("content-type", "").startswith("application/taxii+json"):
+         raise HTTPException(
+             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+             detail="send the envelope as application/taxii+json;version=2.1",

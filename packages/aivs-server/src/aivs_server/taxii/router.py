@@ -627,9 +627,19 @@ async def get_manifest(
 # The inbox: the TAXII write path, SF-69
 # ---------------------------------------------------------------------------
 def _require_taxii_content_type(request: Request) -> None:
-    """A POST must say it carries a TAXII envelope (section 3.2)."""
-    content_type = request.headers.get("content-type", "")
-    if not content_type.startswith("application/taxii+json"):
+    """A POST must say it carries a TAXII 2.1 envelope (section 3.2).
+
+    Parsed, not prefix-matched: ``startswith`` took ``application/taxii+jsonx``
+    and ``version=2.0`` as this media type (T17). A missing version is taken as
+    2.1, the only version served, so a client that omits it is not refused.
+    """
+    media, *parameters = request.headers.get("content-type", "").split(";")
+    versions = {
+        value.strip().strip('"')
+        for name, _, value in (part.partition("=") for part in parameters)
+        if name.strip().lower() == "version"
+    }
+    if media.strip().lower() != "application/taxii+json" or not versions <= {"2.1"}:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="send the envelope as application/taxii+json;version=2.1",

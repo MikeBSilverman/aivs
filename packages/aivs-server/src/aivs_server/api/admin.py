@@ -17,7 +17,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -70,6 +70,7 @@ from aivs_server.db.models import (
     TaxiiCollection,
     Webhook,
 )
+from aivs_server.notify.event_names import WEBHOOK_EVENTS
 from aivs_server.notify.webhooks import WebhookRejectedError, resolve_delivery_target
 from aivs_server.services.audit_stream_mode import AuditStreamMode, change_audit_stream_mode
 from aivs_server.services.certificates import CertificateRegistrationError
@@ -484,13 +485,30 @@ class WebhookRegister(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     url: str = Field(min_length=1, max_length=2000)
-    #: Events to receive. Empty means all of them.
-    #:
-    #: One event exists today: ``submission.visible``, sent when content becomes
-    #: readable by this organisation. It is deliberately contentless -- it names
-    #: the submission and collection and nothing else, so the member polls TAXII
-    #: to collect. See ``notify.events`` for why.
+    #: Events to receive, from ``notify.event_names.WEBHOOK_EVENTS``. Empty
+    #: means all of them. Every event is contentless: ``submission.visible``,
+    #: for instance, names the submission and collection and nothing else, so
+    #: the member polls TAXII to collect (``notify.events`` says why).
     events: list[str] = Field(default_factory=list, max_length=32)
+
+    @field_validator("events")
+    @classmethod
+    def _known_events_only(cls, events: list[str]) -> list[str]:
+        """Refuse a name no sender uses.
+
+        Each sender checks the subscription against its own name, so a
+        misspelt one made a webhook that never fired, and the member learnt
+        of it only from the silence (T17). The names are public (onboarding
+        lists them), so naming them in the refusal reveals nothing.
+        """
+        unknown = sorted(set(events) - WEBHOOK_EVENTS)
+        if unknown:
+            msg = (
+                f"unknown event {', '.join(unknown)}; the events are "
+                f"{', '.join(sorted(WEBHOOK_EVENTS))}"
+            )
+            raise ValueError(msg)
+        return events
 
 
 class WebhookOut(BaseModel):

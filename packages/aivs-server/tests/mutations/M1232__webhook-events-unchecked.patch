@@ -1,0 +1,17 @@
+Mutation M1232: a webhook registers for an event no sender uses
+Re-applies: WebhookRegister before T17's finding, taking any string as an event name
+
+Expect red: packages/aivs-server/tests/unit/test_webhooks.py::TestWebhookRegistration::test_an_event_no_sender_uses_is_refused_at_registration
+
+diff --git a/packages/aivs-server/src/aivs_server/api/admin.py b/packages/aivs-server/src/aivs_server/api/admin.py
+--- a/packages/aivs-server/src/aivs_server/api/admin.py
++++ b/packages/aivs-server/src/aivs_server/api/admin.py
+@@ -502,7 +502,7 @@
+         lists them), so naming them in the refusal reveals nothing.
+         """
+         unknown = sorted(set(events) - WEBHOOK_EVENTS)
+-        if unknown:
++        if False:
+             msg = (
+                 f"unknown event {', '.join(unknown)}; the events are "
+                 f"{', '.join(sorted(WEBHOOK_EVENTS))}"

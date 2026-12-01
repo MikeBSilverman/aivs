@@ -430,10 +430,19 @@ $ curl --cert ... --key ... -X POST \
          "events": ["submission.visible"]}'
 ```
 
-One event exists, `submission.visible`: content became readable by your
-organisation, whether at distribution or at an embargo's release. An empty
-`events` list means all events. **The server does not check event names**, so a
-misspelt one registers a webhook that never fires; copy the name exactly.
+The events, each contentless:
+
+| Event | Sent when |
+| --- | --- |
+| `submission.visible` | content became readable by your organisation, at distribution or at an embargo's release |
+| `submission.digest` | your digest is due, if your notification cadence is a digest |
+| `submission.telemetry` | the counts on a submission of your own changed (SF-15) |
+| `submission.filed_on_behalf` | the ISAC filed something in your organisation's name (SF-68) |
+| `detection.raised` | a platform-abuse detection fired; the ISAC's own organisation only |
+
+An empty `events` list means all of them. A name not in the table is refused
+at registration with a 400 that lists these, rather than registering a webhook
+that would never fire.
 
 Constraints and expectations:
 

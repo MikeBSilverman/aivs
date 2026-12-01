@@ -25,6 +25,7 @@ from aivs_schemas.enums import OrgType
 from aivs_server.audit.log import AuditAction
 from aivs_server.db.models import AuditLog
 from aivs_server.main import create_app
+from aivs_server.notify.event_names import WEBHOOK_EVENTS
 from aivs_server.notify.webhooks import (
     SIGNATURE_VERSION,
     WebhookRejectedError,
@@ -231,6 +232,25 @@ class TestWebhookRegistration:
         assert response.status_code == 400
         assert "scheme_not_https" in response.text
 
+    @pytest.mark.requirement("NFR-O2")
+    async def test_an_event_no_sender_uses_is_refused_at_registration(self, client, member):
+        """A misspelt event made a webhook that never fired; this suite itself
+        registered ``submission.distributed``, which nothing sends (T17)."""
+        _org, pem = member
+        refused = await client.post(
+            self.API,
+            json={"url": self.PUBLIC_TARGET, "events": ["submission.distributed"]},
+            headers=proxy_headers(pem),
+        )
+        assert refused.status_code == 400
+        assert "unknown event submission.distributed" in refused.text
+        accepted = await client.post(
+            self.API,
+            json={"url": self.PUBLIC_TARGET, "events": sorted(WEBHOOK_EVENTS)},
+            headers=proxy_headers(pem),
+        )
+        assert accepted.status_code == 201, accepted.text
+
     async def test_the_signing_secret_is_returned_once(self, client, member):
         """Stored encoded, so a member who loses it registers a new webhook.
 
@@ -240,7 +260,7 @@ class TestWebhookRegistration:
         _org, pem = member
         created = await client.post(
             self.API,
-            json={"url": self.PUBLIC_TARGET, "events": ["submission.distributed"]},
+            json={"url": self.PUBLIC_TARGET, "events": ["submission.visible"]},
             headers=proxy_headers(pem),
         )
         assert created.status_code == 201, created.text

@@ -845,6 +845,26 @@ request. Anything that reads membership filters on the *open*
 interval (notifications got this wrong: a former member was told about content
 released after it left).
 
+**Refuse a principal that holds what a door cannot carry; never narrow it.**
+An SSO session built its roles as `operator.roles & {ANALYST, ORG_ADMIN}`.
+Narrowing is safe for a role that grants and wrong for one that restricts: it
+stripped `auditor`, and every door that refuses an auditor then let the
+session through as an analyst (T1, T17). A role, grant or ceiling that limits
+its holder is part of who the holder is; drop it and the limit goes with it.
+Refuse the principal instead, at the link and on every resolve.
+
+**A setting the environment cannot reach is a setting nobody set.** The app's
+compose environment was a short explicit list, and `deploy/.env` is read only
+for substitution, so twenty settings the runbook told operators to set
+(member SSO, the government-receipts agreement among them) were silently
+ignored. Separately, pydantic-settings ignores an environment variable that
+names no field, whatever `extra="forbid"` says (that governs keyword
+arguments), so a misspelt setting started on its default while a comment
+claimed it was refused. Now every setting reaches the app by bare name or is
+listed as fixed with a reason (`test_deployment_contract.py`), and
+`get_settings` refuses an unknown `AIVS_*` name outside dev. A new setting goes
+in compose in the same commit, or the test fails.
+
 **Every writer of a state goes through the one function that knows all of its
 states.** Activate and suspend were written twice (API and portal) before
 quarantine existed, and each set the new status whatever the old one was. So

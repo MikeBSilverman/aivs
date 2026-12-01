@@ -1067,8 +1067,12 @@ def unknown_setting_names(environ: Mapping[str, str]) -> list[str]:
     the rest, so ``AIVS_DETECTION_QUARANTINE_POLCY=enforce`` started cleanly on
     the default ``propose``: a security choice made and silently not taken.
     """
+    # Case-insensitive, as pydantic-settings reads them: aivs_log_level sets
+    # the log level, so aivs_log_levle must be caught as well (T1's review).
     known = {f"AIVS_{name.upper()}" for name in Settings.model_fields} | NAMES_FOR_OTHER_TOOLS
-    return sorted(name for name in environ if name.startswith("AIVS_") and name not in known)
+    return sorted(
+        name for name in environ if name.upper().startswith("AIVS_") and name.upper() not in known
+    )
 
 
 def refuse_unknown_settings(environment: str, environ: Mapping[str, str]) -> None:

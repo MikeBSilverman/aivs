@@ -57,7 +57,10 @@ ids -- they are on disk.
 **Rotation and migration are the same operation.** ``needs_rewrap`` reports a
 value that is not on the active key *or* not on the active algorithm, so
 ``python -m aivs_server.rewrap_secrets`` moves a deployment onto a new algorithm
-exactly as it moves one onto a new key.
+exactly as it moves one onto a new key -- for every value sealed here. A
+document's versions and comments are sealed under the document's own key and
+are append-only, so a rotation re-wraps that key but cannot move the bodies off
+an old algorithm (threat model R49).
 
 **Failure is reported, not raised.** An unopenable blob returns ``None``, which
 callers already treat as "no secret" -- an operator who cannot be verified fails

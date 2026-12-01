@@ -42,6 +42,13 @@ def test_a_misspelled_setting_is_named_and_its_value_is_not():
 
 
 @pytest.mark.requirement("NFR-S15")
+def test_a_lower_case_name_is_judged_as_the_settings_read_it():
+    """pydantic-settings matches names case-insensitively, so this check does too."""
+    assert unknown_setting_names({"aivs_log_level": "INFO"}) == []
+    assert unknown_setting_names({"aivs_log_levle": "INFO"}) == ["aivs_log_levle"]
+
+
+@pytest.mark.requirement("NFR-S15")
 @pytest.mark.parametrize("environment", ["test", "staging", "production"])
 def test_every_environment_but_dev_refuses_it(environment):
     with pytest.raises(ConfigurationError):

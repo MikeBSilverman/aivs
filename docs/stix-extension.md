@@ -206,7 +206,7 @@ one and not the other.
 | `workaround_available` | boolean | | |
 | `cve_id` | string | `^CVE-[0-9]{4}-[0-9]{4,}$` | |
 | `exploit_chain_position` | integer | 1–100 | 1-based position within an exploit chain. |
-| `sealed_payload`, `sealed_payload_recipients`, `sealed_payload_content_type` | | | **Reserved** for sealed content (`encryption-design.md`, designed, unbuilt). The schema accepts them, and `sealed_payload` requires `sealed_payload_recipients`; nothing in the server reads them. |
+| `sealed_payload`, `sealed_payload_recipients`, `sealed_payload_content_type` | | | **Reserved** for sealed content (`encryption-design.md`, designed, unbuilt). The schema describes their shape, and `sealed_payload` requires `sealed_payload_recipients`; the server refuses a bundle carrying any of them until the feature exists, rather than forwarding ciphertext nothing reads or checks. |
 
 `ai_discovery_method` values (hyphenated, matching STIX style):
 `sast-harness`, `dast`, `fuzzing`, `exploit-chain-search`, `model-audit`,

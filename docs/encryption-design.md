@@ -273,7 +273,10 @@ and explicitly not in scope for v1.
 
 Reserved in `schema-1.0.json` **now**, ahead of implementation, so that adding
 sealed payloads later is an additive change within 1.x rather than a breaking
-one for members who have already integrated:
+one for members who have already integrated. Until it is built the server
+refuses a bundle carrying any of them: accepted, they were forwarded to every
+circle member as ciphertext nothing here could read or check against its
+recipients.
 
 | Property | Meaning |
 | --- | --- |

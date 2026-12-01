@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import func, select
 
 from aivs_schemas.enums import TLP, CircleRole, OperatorRole, OrgType
+from aivs_schemas.extension.builders import AIVS_EXTENSION_ID
 from aivs_server.db.models import AuditLog, Distribution, StixObject, SubmissionTransition
 from tests.conftest import proxy_headers
 
@@ -152,6 +153,52 @@ async def test_bundle_with_an_unknown_extension_is_refused(client, member):
         headers=proxy_headers(pem),
     )
     assert response.status_code == 400
+
+
+def _body(**extra: object) -> dict:
+    return {
+        "extension_type": "property-extension",
+        "aivs_schema_version": "1.0",
+        "discovery_scope": "own_product",
+        "cve_status": "pre-cve",
+        "affected_products": [{"vendor": "Acme", "product": "Gateway"}],
+        **extra,
+    }
+
+
+_SEALED = {
+    "sealed_payload": {
+        "protected": "eyJhbGciOiJkaXIifQ",
+        "recipients": [{"header": {"kid": "org:meridian:1"}, "encrypted_key": "AAAA"}],
+        "iv": "AAAA",
+        "ciphertext": "BBBB",
+        "tag": "CCCC",
+    },
+    "sealed_payload_recipients": ["org:meridian:1"],
+}
+
+
+@pytest.mark.parametrize(
+    ("extra", "accepted"), [({}, True), (_SEALED, False)], ids=["plain", "sealed"]
+)
+async def test_a_reserved_sealed_payload_is_refused_until_it_is_built(
+    client, member, extra, accepted
+):
+    """Well-formed by the schema, and refused anyway: nothing reads, decrypts or
+    audits it, and every circle member would have been sent it (T17)."""
+    _org, pem = await member()
+    payload_bundle = bundle()
+    payload_bundle["objects"][0]["extensions"] = {AIVS_EXTENSION_ID: _body(**extra)}
+    response = await client.post(
+        API,
+        json={"title": "A finding", "discovery_scope": "own_product", "bundle": payload_bundle},
+        headers=proxy_headers(pem),
+    )
+    if accepted:
+        assert response.status_code == 201, response.text
+    else:
+        assert response.status_code == 400
+        assert "sealed payloads are reserved" in response.text
 
 
 async def test_non_bundle_is_refused(client, member):

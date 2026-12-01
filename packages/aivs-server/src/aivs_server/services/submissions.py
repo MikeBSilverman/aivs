@@ -506,6 +506,34 @@ def _check_column_bounds(stix_id: str, stix_type: str) -> None:
             raise SubmissionError(msg)
 
 
+#: The 1.0 extension's properties reserved for end-to-end encrypted payloads
+#: (encryption-design.md). The schema describes their shape so that adding the
+#: feature is an additive change; nothing reads, decrypts or audits them yet.
+_SEALED_PAYLOAD_PROPERTIES: Final[frozenset[str]] = frozenset(
+    {"sealed_payload", "sealed_payload_recipients", "sealed_payload_content_type"}
+)
+
+
+def _refuse_sealed_payloads(objects: list[Any]) -> None:
+    """Refuse a reserved sealed payload until the feature behind it exists.
+
+    Accepted, it was forwarded to every circle member as ciphertext nobody
+    here could read, review or check against its declared recipients: a
+    schema with no caller, which reads as a feature (CLAUDE.md section 5, and
+    T17). The names are in the published schema, so naming them reveals nothing.
+    """
+    for obj in objects:
+        body = ((obj.get("extensions") or {}) if isinstance(obj, dict) else {}).get(
+            AIVS_EXTENSION_ID
+        )
+        if isinstance(body, dict) and _SEALED_PAYLOAD_PROPERTIES & body.keys():
+            msg = (
+                f"{obj.get('id', '<no id>')}: sealed payloads are reserved for end-to-end "
+                "encryption, which AIVS does not offer yet, and are not accepted"
+            )
+            raise SubmissionError(msg)
+
+
 async def _reject_identity_problems(
     session: AsyncSession, submission: Submission, objects: list[Any], filer: uuid.UUID
 ) -> None:
@@ -571,6 +599,7 @@ async def store_new_submission_objects(
     # and enforces the extension allowlist.
     validate_bundle(bundle)
     objects = bundle.get("objects") or []
+    _refuse_sealed_payloads(objects)
     await _reject_identity_problems(session, submission, objects, filer)
 
     seen: set[tuple[str, dt.datetime]] = set()

@@ -1,0 +1,16 @@
+Mutation M1234: a reserved sealed payload is accepted and forwarded
+Re-applies: ingest before T17's finding, taking the reserved properties because the schema describes them
+
+Expect red: packages/aivs-server/tests/unit/test_submission_workflow.py::test_a_reserved_sealed_payload_is_refused_until_it_is_built[sealed]
+
+diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
+--- a/packages/aivs-server/src/aivs_server/services/submissions.py
++++ b/packages/aivs-server/src/aivs_server/services/submissions.py
+@@ -599,7 +599,6 @@
+     # and enforces the extension allowlist.
+     validate_bundle(bundle)
+     objects = bundle.get("objects") or []
+-    _refuse_sealed_payloads(objects)
+     await _reject_identity_problems(session, submission, objects, filer)
+ 
+     seen: set[tuple[str, dt.datetime]] = set()

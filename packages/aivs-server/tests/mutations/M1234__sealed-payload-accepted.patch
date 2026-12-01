@@ -1,16 +1,17 @@
 Mutation M1234: a reserved sealed payload is accepted and forwarded
-Re-applies: ingest before T17's finding, taking the reserved properties because the schema describes them
+Re-applies: validate_stix_object before T17's finding, taking the reserved properties because the schema describes them
 
 Expect red: packages/aivs-server/tests/unit/test_submission_workflow.py::test_a_reserved_sealed_payload_is_refused_until_it_is_built[sealed]
+Expect red: packages/aivs-schemas/tests/test_extension_validation.py::test_a_well_formed_sealed_payload_fits_the_schema_and_is_refused_until_built
 
-diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
---- a/packages/aivs-server/src/aivs_server/services/submissions.py
-+++ b/packages/aivs-server/src/aivs_server/services/submissions.py
-@@ -599,7 +599,6 @@
-     # and enforces the extension allowlist.
-     validate_bundle(bundle)
-     objects = bundle.get("objects") or []
--    _refuse_sealed_payloads(objects)
-     await _reject_identity_problems(session, submission, objects, filer)
- 
-     seen: set[tuple[str, dt.datetime]] = set()
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/builders.py b/packages/aivs-schemas/src/aivs_schemas/extension/builders.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/builders.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/builders.py
+@@ -622,7 +622,6 @@
+     extensions = obj.get("extensions") or {}
+     _refuse_both_intel_versions(obj, extensions)
+     _validate_body(obj, extensions.get(AIVS_EXTENSION_ID), _schema_validator, "AIVS extension")
+-    _refuse_sealed_payload(obj, extensions.get(AIVS_EXTENSION_ID))
+     _validate_intel_body(obj, extensions.get(AIVS_INTEL_EXTENSION_ID))
+     provenance = extensions.get(AIVS_PROVENANCE_EXTENSION_ID)
+     _validate_body(obj, provenance, _provenance_validator, "provenance extension")

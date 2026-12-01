@@ -27,6 +27,7 @@ from aivs_schemas.extension.builders import (
     AivsPreCveExtension,
     ExtensionValidationError,
     UnknownExtensionError,
+    _schema_validator,
     build_extension_body,
     extension_definition_sdo,
     extension_json_schema,
@@ -171,7 +172,7 @@ def test_sealed_payload_rejects_unknown_properties():
         "sealed_payload": sealed(extra_unvalidated_field="rides along"),
         "sealed_payload_recipients": ["org:meridian:1"],
     }
-    with pytest.raises(ExtensionValidationError):
+    with pytest.raises(ExtensionValidationError, match="failed validation"):
         validate_stix_object(wrap(body))
 
 
@@ -183,12 +184,14 @@ def test_sealed_payload_recipient_header_rejects_unknown_properties():
         ),
         "sealed_payload_recipients": ["k"],
     }
-    with pytest.raises(ExtensionValidationError):
+    with pytest.raises(ExtensionValidationError, match="failed validation"):
         validate_stix_object(wrap(body))
 
 
-def test_a_well_formed_sealed_payload_still_validates():
-    """The constraint must not be so tight that a real JWE is rejected."""
+def test_a_well_formed_sealed_payload_fits_the_schema_and_is_refused_until_built():
+    """The schema's shape is not so tight that a real JWE fails it, and a
+    well-formed one is still refused: nothing reads, decrypts or audits it yet,
+    and a member's local check must refuse what the server refuses (T17)."""
     body = {
         **VALID_BODY,
         "sealed_payload": sealed(
@@ -207,7 +210,9 @@ def test_a_well_formed_sealed_payload_still_validates():
         "sealed_payload_recipients": ["org:meridian:1"],
         "sealed_payload_content_type": "application/json",
     }
-    validate_stix_object(wrap(body))
+    assert list(_schema_validator().iter_errors(body)) == []
+    with pytest.raises(ExtensionValidationError, match="sealed payloads are reserved"):
+        validate_stix_object(wrap(body))
 
 
 def test_sealed_payload_requires_a_declared_recipient_set():
@@ -218,7 +223,7 @@ def test_sealed_payload_requires_a_declared_recipient_set():
     sealed payload is present.
     """
     body = {**VALID_BODY, "sealed_payload": sealed()}
-    with pytest.raises(ExtensionValidationError):
+    with pytest.raises(ExtensionValidationError, match="failed validation"):
         validate_stix_object(wrap(body))
 
 

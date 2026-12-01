@@ -77,6 +77,7 @@ __all__ = [
     "INTEL_EXTENSION_TYPES",
     "MAX_BUNDLE_OBJECTS",
     "RELATIONSHIP_CHAINS_TO",
+    "SEALED_PAYLOAD_PROPERTIES",
     "SERVER_WRITTEN_PROVENANCE",
     "AivsIntelExtension",
     "AivsPreCveExtension",
@@ -621,10 +622,36 @@ def validate_stix_object(obj: Mapping[str, Any]) -> None:
     extensions = obj.get("extensions") or {}
     _refuse_both_intel_versions(obj, extensions)
     _validate_body(obj, extensions.get(AIVS_EXTENSION_ID), _schema_validator, "AIVS extension")
+    _refuse_sealed_payload(obj, extensions.get(AIVS_EXTENSION_ID))
     _validate_intel_body(obj, extensions.get(AIVS_INTEL_EXTENSION_ID))
     provenance = extensions.get(AIVS_PROVENANCE_EXTENSION_ID)
     _validate_body(obj, provenance, _provenance_validator, "provenance extension")
     _refuse_server_written_provenance(obj, provenance)
+
+
+#: The 1.0 extension's properties reserved for end-to-end encrypted payloads
+#: (encryption-design.md). The schema describes their shape, so building the
+#: feature stays an additive change; nothing reads, decrypts or audits them yet.
+SEALED_PAYLOAD_PROPERTIES: Final[frozenset[str]] = frozenset(
+    {"sealed_payload", "sealed_payload_recipients", "sealed_payload_content_type"}
+)
+
+
+def _refuse_sealed_payload(obj: Mapping[str, Any], body: Any) -> None:
+    """Refuse a reserved sealed payload until the feature behind it exists.
+
+    Accepted, it went to every circle member as ciphertext nobody here could
+    read, review or check against its declared recipients: a schema with no
+    caller, which reads as a feature (T17). Here rather than in the server, so
+    a member's local check refuses what the server refuses (onboarding §10).
+    Checked after the schema, so a malformed payload gets the schema's answer.
+    """
+    if isinstance(body, Mapping) and SEALED_PAYLOAD_PROPERTIES & body.keys():
+        msg = (
+            f"{obj.get('id', '<no id>')}: sealed payloads are reserved for end-to-end "
+            "encryption, which AIVS does not offer yet, and are not accepted"
+        )
+        raise ExtensionValidationError(msg)
 
 
 def _validate_body(

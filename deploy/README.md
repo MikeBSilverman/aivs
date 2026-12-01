@@ -19,7 +19,7 @@ would be forgeable, so three controls stack to make it safe:
 
 | # | Control | Where it lives |
 |---|---------|----------------|
-| 1 | The application publishes **no host port**. It is reachable only from the proxy, over a compose-internal network. | `docker-compose.yml` — the `app` service has no `ports:` key |
+| 1 | The application publishes **no host port**. It is reachable only from the proxy, over the compose `backend` network, which publishes no port (it is not `internal`, because the app needs egress for webhooks, the relay, the mailbox, the model and the IdP). | `docker-compose.yml` — the `app` service has no `ports:` key |
 | 2 | The proxy **unconditionally overwrites** every identity header on every request, so a client-supplied value never survives. | `deploy/nginx/snippets/aivs-identity-headers.conf` |
 | 3 | The proxy **proves it is the proxy** with a shared secret in `X-Proxy-Auth`, compared in constant time, and connects from a pinned `/32`. | `AIVS_PROXY_SHARED_SECRET`, `AIVS_TRUSTED_PROXY_CIDRS` |
 
@@ -101,6 +101,9 @@ $EDITOR deploy/.env
 #    - AIVS_DB_APP_PASSWORD       the same way, a different value: the role the
 #                                 application connects as (not a superuser,
 #                                 owns nothing -- see env.example, Database)
+#    - AIVS_DB_MEMBER_PASSWORD    the same way, a third value: the member
+#                                 path's own login (Phase P); refused if equal
+#                                 to the application role's
 #    - AIVS_BIND_ADDRESS          no default: the overlay address, or 0.0.0.0
 #                                 as a deliberate choice
 #    - AIVS_NGINX_ALLOWLIST       ABSOLUTE path to your allowlist (step 6)
@@ -470,6 +473,12 @@ disk and take the database down.
   and you verified a restore before deleting the on-host copy. If you have not
   done that, do it now.
 - **`deploy/.env`** — in the password vault, not in the filesystem backup.
+- **The key-encryption key and the attribution key files** — each in the
+  secret manager or on offline media, **never beside the database backup**:
+  together with a dump, the first opens every sealed secret and every
+  document, and the second says who filed what (runbook §6). Losing the
+  key-encryption key loses every document; losing the attribution key only
+  costs a rekey.
 
 ### Upgrades
 

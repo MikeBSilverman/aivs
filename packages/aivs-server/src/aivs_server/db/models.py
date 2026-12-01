@@ -273,8 +273,8 @@ class Operator(TimestampMixin, Base):
     #: ``None`` for an operator who signs in only through the ISAC's identity
     #: provider. Local sign-in with no hash always fails (passwords.verify_password).
     password_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
-    #: TOTP shared secret, sealed by ``auth.secretbox``: AES-256-GCM under a key
-    #: held in the process environment, with the operator's id as additional
+    #: TOTP shared secret, sealed by ``auth.secretbox``: an AEAD under the
+    #: key-encryption key (read from a file outside dev), with the operator's id as additional
     #: authenticated data so a seed cannot be moved between rows. The column
     #: name was inaccurate for as long as this was base64; it is accurate now.
     totp_secret_encrypted: Mapped[bytes | None] = mapped_column(nullable=True)

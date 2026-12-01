@@ -7,7 +7,8 @@ choose. AIVS uses a signed keyset cursor rather than an offset for two reasons:
 page. With ``LIMIT/OFFSET``, a row added before the cursor position shifts every
 later row by one and the member silently skips an object -- in this system, a
 vulnerability warning they will swear they never received. A keyset cursor
-anchored on ``(date_added, id)`` cannot skip or duplicate.
+anchored on ``(date_added, seq)`` cannot skip or duplicate (``seq`` is an
+identity column, so the tiebreaker is monotonic; CLAUDE.md section 5).
 
 **Cost.** ``OFFSET`` makes the database walk and discard every preceding row, so
 page 500 costs five hundred times page 1. Keyset pagination is a range scan on

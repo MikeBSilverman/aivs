@@ -1,13 +1,18 @@
 """Re-seal stored secrets under the active key-encryption key.
 
-Run during a key rotation, with the new key in ``AIVS_SECRET_ENCRYPTION_KEY``
-and the old one in ``AIVS_SECRET_ENCRYPTION_KEY_PREVIOUS``::
+Run during a key rotation, with the new key in the file
+``AIVS_SECRET_ENCRYPTION_KEY_FILE`` names and the old one in the file
+``AIVS_SECRET_ENCRYPTION_KEY_PREVIOUS_FILE`` names (outside dev both are
+files, never environment values; the rotation overlay mounts the previous
+one). Inside the app container::
 
     python -m aivs_server.rewrap_secrets            # report what is stale
     python -m aivs_server.rewrap_secrets --apply    # re-seal it
 
-Then drop the previous key from the environment once a report run says nothing
-is stale.
+Then take the rotation overlay down once a report run says nothing is stale.
+The procedure is runbook section 7.4; it is the interface, and this docstring
+told operators to set the keys in the environment after the application had
+started refusing that (T17).
 
 This exists because rotation that requires a flag day does not happen. Both
 keys open, only the active key seals, and this walks the tables that hold

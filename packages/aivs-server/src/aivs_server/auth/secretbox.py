@@ -1,4 +1,4 @@
-"""Envelope encryption for the two secrets AIVS must be able to read back.
+"""Envelope encryption for the secrets AIVS must be able to read back.
 
 Almost nothing here needs to be reversible. Passwords are Argon2id hashes,
 session tokens are stored as SHA-256, certificates are public. Two values are
@@ -11,8 +11,11 @@ nothing else: a database read yielded every operator's working second factor and
 every member's signing key. The columns were named ``*_encrypted`` throughout,
 which is why the model comments had to carry an apology.
 
-**What this does and does not defend.** The key lives in the process
-environment, beside the database credentials, so a full host compromise defeats
+Documents' keys joined them in Phase I (``SecretPurpose.DOCUMENT_KEY``).
+
+**What this does and does not defend.** Outside dev the key is read from a
+0600 file mounted into the container, never from the environment; it is still
+on the host beside the database credentials, so a full host compromise defeats
 it. What it defeats is the realistic set: a stolen backup, a read replica, a
 SQL-level disclosure, a support engineer with read access on the database and no
 access to the application's environment. That is the category that shows up in

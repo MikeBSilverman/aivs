@@ -28,9 +28,12 @@ Rules AIVS follows:
   `Content-Type: application/taxii+json;version=2.1`; a mismatch is
   **415 Unsupported Media Type**. The envelope is TAXII; the objects inside it are
   STIX.
-- The `version=2.1` parameter is not optional. A client sending bare
-  `application/taxii+json` is speaking an ambiguous dialect and is treated as
-  acceptable on `Accept` but not on `Content-Type`.
+- On `Accept`, `application/taxii+json` (with or without `version=2.1`),
+  `application/*`, `*/*` and an absent header are all accepted.
+- On `Content-Type` the server checks only that the value starts with
+  `application/taxii+json`, so a bare `application/taxii+json` is accepted too.
+  Clients should still send `;version=2.1`. The media-type check runs after the
+  write check, so a caller who may not write learns nothing from it.
 - The parameter is written without a space (`;version=2.1`), matching the spec's
   examples.
 
@@ -62,28 +65,35 @@ under `/api/` and gets the same treatment.
 | GET | `{base}/{api-root}/collections/{id}/objects/` | Envelope |
 | POST | `{base}/{api-root}/collections/{id}/objects/` | Status |
 | GET | `{base}/{api-root}/collections/{id}/objects/{object-id}/` | Envelope |
-| DELETE | `{base}/{api-root}/collections/{id}/objects/{object-id}/` | — |
 | GET | `{base}/{api-root}/collections/{id}/objects/{object-id}/versions/` | Versions |
+| GET | `{base}/{api-root}/status/{status-id}/` | Status |
 
 Trailing slashes are required by the specification and are not optional in AIVS.
 
 ### Endpoints AIVS restricts
 
-**`POST /objects/`** — collections have `can_write = false` by default
-(`taxii_collections.can_write`, model default `False`). TAXII POST is not the
-normal intake path, because the AIVS workflow needs a `discovery_scope`, a TLP
-designation, an anonymization choice, and an embargo, and TAXII's envelope has
-nowhere to put any of them. Submission goes through the native API. Where a
-collection *is* made writable, a POST creates a submission in `draft` for the
-posting organization — it does **not** distribute anything. Distribution still
-requires the hosting ISAC to move the submission through `validated` →
-`distributed`.
+**`POST /objects/`** — the TAXII inbox (SF-69). Collections have
+`can_write = false` by default (`taxii_collections.can_write`); the hosting ISAC
+opens a circle's inbox with `PUT /api/v1/circles/{id}/taxii-inbox` or from the
+portal's circle page. `can_write` in the collection resource is resolved per
+caller: true only if the inbox is open and the caller may submit to the circle.
+
+A POST is a contribution for review, never a publication
+(`services/inbox.py`). Its objects become one submission that lands
+`submitted`, in the review lane, with source `system` (so the AI gate applies
+at validate). An envelope carries no scope, TLP or anonymity choice, so the
+submission is filed as `disclosed_third_party` at the circle's minimum TLP and
+anonymous by default. A finding of the member's own therefore still comes
+through the native API, which asks for a scope. Each POST counts against the
+organisation's hourly contribution allowance (`AIVS_CONTRIBUTION_HOURLY_LIMIT`);
+once it is used, the POST is refused with **429**. Distribution still requires
+the hosting ISAC to move the submission through `validated` → `distributed`.
 
 A POST to a collection with `can_write = false` returns **403**, not 405: the
 route exists, the caller is not permitted to use it on this collection.
 
-**`DELETE /objects/{object-id}/`** — always **403**. Distributed content is
-never deleted from a collection. Once members hold it, removal would be a false
+**`DELETE /objects/{object-id}/`** — not implemented, so the framework answers
+**405**. Distributed content is never deleted from a collection. Once members hold it, removal would be a false
 promise, and it would silently break every client's `added_after` cursor by
 shortening the sequence behind them. The AIVS equivalent is to supersede the
 submission, which leaves the old version readable
@@ -91,10 +101,14 @@ submission, which leaves the old version readable
 
 ### Authorization on every endpoint
 
-`GET /collections/` lists only the collections whose circle the caller belongs to
-— `readable_circle_ids(ctx)`. A collection the caller cannot read is not listed
-and returns **404** when addressed directly, not 403: the existence of a circle
-is itself information (see [`authz-model.md`](authz-model.md)).
+Every endpoint, discovery and API root included, requires an authenticated
+caller. `GET /collections/` lists only the collections whose circle the caller
+belongs to (`readable_circle_ids(ctx)`), and only those with `can_read` true
+whose collection and circle are both active. A collection the caller cannot read
+is not listed and returns **404** when addressed directly, not 403: the
+existence of a circle is itself information (see [`authz-model.md`](authz-model.md)).
+Reads are bounded by the caller's TLP ceiling, and while distribution is paused
+instance-wide every listing is empty.
 
 There is no system-administrator bypass. A hosting ISAC that wants a circle's
 TAXII feed joins that circle.
@@ -104,7 +118,8 @@ TAXII feed joins that circle.
 ## 3. Response headers
 
 Two TAXII-specific headers appear on every response that carries a set of objects
-— the objects endpoint and the manifest endpoint:
+— the objects, object, versions and manifest endpoints — giving the earliest and
+latest `date_added` on the page:
 
 | Header | Value |
 | --- | --- |
@@ -141,8 +156,10 @@ Applicable to `GET /objects/`, `GET /objects/{object-id}/`,
 | `match[spec_version]` | objects, manifest | STIX specification version. AIVS stores only `2.1` — a database check constraint enforces it (`spec_version = '2.1'`) — so `match[spec_version]=2.0` legitimately matches nothing. |
 
 Comma-separated values within one `match[…]` parameter are OR'd; different
-`match[…]` parameters are AND'd. Repeating a parameter is equivalent to a
-comma-separated list.
+`match[…]` parameters are AND'd. Repeating a parameter is a **400**: a repeat is
+treated as malformed rather than as a union. A `match` takes at most 100 values;
+`match[id]` and `match[type]` values are format-checked; unknown `match[…]`
+fields are ignored.
 
 ### `match[version]` semantics
 
@@ -157,8 +174,13 @@ which is exactly the granularity this filter needs.
 | `all` | Every stored version of each matching object. |
 | a STIX timestamp | The version whose `modified` equals that timestamp exactly. |
 
-Multiple values may be combined: `match[version]=first,last` returns both ends;
-`match[version]=all` supersedes anything combined with it.
+Multiple values may be combined: `match[version]=first,last` returns both ends.
+`all` must stand alone, and no value may repeat; either is a **400**.
+
+`first` and `last` are resolved among the versions the caller can see, never
+globally and then filtered: a newest version that is withheld would otherwise
+make the object vanish, which tells the caller it exists. When one version
+reached the circle more than once, only its first arrival is served.
 
 The default being `last` is the single most common source of "the server is
 hiding data" reports. A client that wants history must ask for it.
@@ -174,7 +196,7 @@ hiding data" reports. A client that wants history must ask for it.
 - `more: true` in the envelope means at least one further page exists, and `next`
   carries the cursor for it.
 - `more: false` (or absent) means this is the last page, and `next` is omitted.
-- Keyset pagination, not offset: a page boundary is `(date_added, id)`, so
+- Keyset pagination, not offset: a page boundary is `(date_added, seq)`, so
   inserts arriving during a client's sweep land after the cursor rather than
   shifting rows across page boundaries.
 
@@ -187,7 +209,7 @@ hiding data" reports. A client that wants history must ask for it.
 ```json
 {
   "title": "Example Financial ISAC",
-  "description": "Pre-CVE AI vulnerability sharing for member firms.",
+  "description": "ISAC vulnerability intelligence, from pre-CVE early warning onward",
   "contact": "aivs-ops@example.org",
   "default": "https://aivs.example.org/taxii2/aivs/",
   "api_roots": ["https://aivs.example.org/taxii2/aivs/"]
@@ -201,8 +223,8 @@ hiding data" reports. A client that wants history must ask for it.
 
 ```json
 {
-  "title": "AIVS",
-  "description": "Single API root for this instance.",
+  "title": "Example Financial ISAC feed",
+  "description": "Circles this organisation participates in",
   "versions": ["application/taxii+json;version=2.1"],
   "max_content_length": 5242880
 }
@@ -231,8 +253,8 @@ client knows the request-body ceiling before it hits it.
 
 `id` is the `taxii_collections` UUID and is stable for the life of the
 deployment, because members hard-code it in their client configuration. `alias`
-is the human-friendly handle (unique across the instance) and may also be used in
-place of the id in the path.
+is the human-friendly handle (unique across the instance). It is informational
+only: the path takes the id, and an alias there is a **400**.
 
 **If the caller can read no collections, the response is `{}`** — the
 `collections` property is omitted entirely, not returned as `[]`. This is a
@@ -287,9 +309,14 @@ Objects are served from `stix_objects.raw` verbatim. Storage keeps the canonical
 form opaque in JSONB precisely so a member's object round-trips byte-identical
 rather than being lossily reassembled from relational columns.
 
-Every envelope AIVS distributes also carries the objects a consumer needs to
-interpret it standalone: the AIVS `extension-definition` SDO, the relevant TLP
-2.0 `marking-definition` objects, and the authoring `identity` SDO.
+Envelopes carry the stored objects and nothing else. The AIVS
+`extension-definition` objects, the TLP 2.0 `marking-definition` objects and an
+authoring `identity` are **not** added: the TLP markings are the standard fixed
+ids every STIX consumer knows, attribution is the server's (`created_by_ref` is
+rewritten, and anonymous filings carry no identity), and the extension
+definitions are published with this repository (`stix-extension.md`) rather than
+served. Ingest refuses a submitted `extension-definition`, and a
+`marking-definition` that reuses a standard TLP id.
 
 ### Manifest — `GET /{api-root}/collections/{id}/manifest/`
 
@@ -347,31 +374,28 @@ one.
   "id": "2f7c6a41-0b8d-4e39-9a52-c1d4e8b7f603",
   "status": "complete",
   "request_timestamp": "2026-03-04T09:11:58.400Z",
-  "total_count": 4,
+  "total_count": 3,
   "success_count": 3,
   "successes": [
-    { "id": "vulnerability--8f2c…", "version": "2026-03-04T09:12:00.000Z", "message": "stored" }
+    { "id": "vulnerability--8f2c…", "version": "2026-03-04T09:12:00.000Z" }
   ],
-  "failure_count": 1,
-  "failures": [
-    {
-      "id": "vulnerability--c40b…",
-      "version": "2026-03-04T09:12:00.000Z",
-      "message": "AIVS extension failed validation: cve_id: 'cve_id' should not be valid under {'required': ['cve_id']}"
-    }
-  ],
+  "failure_count": 0,
+  "failures": [],
   "pending_count": 0,
   "pendings": []
 }
 ```
 
-`status` is `pending` or `complete` — enforced by a check constraint
-(`status IN ('pending', 'complete')`). A status resource is scoped to the
+The inbox decides a POST whole and at once, so its status is always `complete`
+with no failures: an envelope that fails STIX or extension validation is refused
+outright with a **400** naming the problem, and nothing from it is stored. The
+column allows `pending` or `complete` (check constraint
+`status IN ('pending', 'complete')`), and only `complete` is written. A status resource is scoped to the
 organization that created it (`taxii_status.org_id`); another org requesting it
 gets 404.
 
 Note what a `success` here means: the object was **accepted and stored** against
-a submission. It does not mean the object is visible to anyone. Visibility
+a submission awaiting review. It does not mean the object is visible to anyone. Visibility
 requires the ISAC's `validated` → `distributed` transitions and, for embargoed
 content, the passing of `date_added`.
 
@@ -384,11 +408,14 @@ content, the passing of `date_added`.
 }
 ```
 
-`http_status` is a string, per the spec. AIVS deliberately keeps error resources
-thin: `PolicyDenied.reason` and `CertificateRejection.reason` go to the audit log
-and are **never** returned to the caller. `error_id`, `details`, and
-`external_details` are omitted rather than populated with anything a caller could
-use to map the authorization surface.
+`http_status` is a string, per the spec. AIVS deliberately keeps refusals
+thin: `PolicyDeniedError.reason` and `CertificateRejection.reason` go to the audit
+log and are **never** returned to the caller, and `error_id` and
+`external_details` are never sent. A malformed request is the one place the
+caller is told more, because the problem is in its own input: the title is the
+check's own message (a bad filter, a failed extension rule), and a request that
+fails schema validation carries `details.errors`, each a location and a message,
+never the offending value.
 
 ---
 
@@ -415,16 +442,16 @@ strict client. AIVS's conformance tests (`@pytest.mark.conformance`) assert the
 | Code | When |
 | --- | --- |
 | 200 | Success. |
-| 202 | `POST /objects/` accepted; body is a Status resource with `status: "pending"`. |
-| 400 | Malformed filter parameter, unparseable `added_after`, invalid `next` cursor. |
+| 202 | `POST /objects/` accepted for review; body is a Status resource with `status: "complete"`. |
+| 400 | Malformed or repeated filter parameter, unparseable `added_after`, invalid `next` cursor or one from another collection, a path id that is not a UUID, or an inbox envelope that is not JSON or fails STIX or AIVS extension validation (whole-request; nothing is stored). |
 | 401 | No usable client certificate. The reason is never disclosed. |
-| 403 | Authenticated but not permitted — including `POST` to a `can_write: false` collection and any `DELETE`. |
+| 403 | Authenticated but not permitted — `POST` to a collection the caller can read but not write. |
 | 404 | The resource does not exist, **or** the caller may not know that it does. Collections outside the caller's circles return 404. |
+| 405 | A method the endpoint does not have, `DELETE` included. |
 | 406 | `Accept` matches neither the TAXII media type nor `*/*`. |
 | 413 | Body exceeds `AIVS_MAX_BODY_BYTES`. nginx's `client_max_body_size 5m` will usually reject it first, with its own 413. |
-| 429 | Rate limited at the proxy. nginx limits each client certificate to 20 r/s with a burst of 40, and each source address to 64 concurrent connections; a certificate may have 2 requests carrying a body (a POST to an inbox, say) in flight at once. A collection poller runs at roughly 1 r/s, so a 429 means something is looping. Back off; do not retry immediately. |
-| 415 | `Content-Type` on a POST is not `application/taxii+json;version=2.1`. |
-| 422 | Body parsed but content failed STIX or AIVS extension validation, where the failure is whole-request rather than per-object. Per-object failures are reported in the Status resource's `failures`, with a 202. |
+| 429 | Rate limited at the proxy. nginx limits each client certificate to 20 r/s with a burst of 40, and each source address to 64 concurrent connections; a certificate may have 2 requests carrying a body (a POST to an inbox, say) in flight at once. A collection poller runs at roughly 1 r/s, so a 429 means something is looping. Back off; do not retry immediately. The application also answers 429 to an inbox `POST` once the organisation's hourly contribution allowance is used. |
+| 415 | `Content-Type` on a POST does not start with `application/taxii+json` (checked after authorization). |
 
 ---
 
@@ -462,6 +489,7 @@ Three client rules that follow from the design:
    date-added headers; there is nothing to store.
 
 Each retrieval writes an `acknowledgments` row of type `retrieved`, deduplicated
-to one row per organization per submission per day (`dedupe_day`). Polling every
+to one row per organization per submission per day per channel (`dedupe_day`
+and `via`). A manifest read writes no receipt: it names versions, not content. Polling every
 minute does not produce 1,440 receipts; it produces one, which is what makes the
 receipt table readable as evidence.

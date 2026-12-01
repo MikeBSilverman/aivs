@@ -1,11 +1,11 @@
 # Intelligence model
 
-> **Status: mixed, by section.** §2 describes the running system through phase
-> E slice 3. §3.1 (phase E), §3.2 (phase M), §3.3 (phase F) and §3.4 (phase H)
-> describe what is built, and each line that is not built says so. §3.5
-> (phase N) is in progress and says which lines are built. §3.6 (phase I) and
-> §5 (Tier 2) are design: nothing in them exists in the code. In
-> §4, entries marked *(planned)* are designed and not built.
+> **Status: mixed, by section.** §2 describes the running system's core.
+> §3.1 (phase E), §3.2 (phase M), §3.3 (phase F), §3.4 (phase H), §3.5
+> (phase N) and §3.6 (phase I) describe what is built, and each line that is
+> not built says so. §5 (Tier 2) is design: nothing in it exists in the code.
+> In §4, entries marked *(planned)* are designed and not built. Checked
+> against the code at 1766f4c (2026-12-01).
 
 This is the model the phases build toward. It was written down before phase E
 started, so that no phase forecloses a later one. Each section names its phase.
@@ -44,14 +44,21 @@ reviews removed each one, and §6 records them so that they do not come back.
 
 ## 2. What exists today
 
-The model the code holds now, as of phase D and the first three slices of phase
-E. Later phases are described, as built, in their own sections below:
+The core the code holds now. Phases E to I are described, as built, in their
+own sections below:
 
 - **Submissions** are a member's filing: a STIX bundle plus title, summary,
   TLP, discovery scope, anonymity flag, and a workflow state (`draft →
   submitted → validated → distributed`, with `returned`, `withdrawn` and
   `superseded`).
-  The state machine is declared once, in `aivs-schemas`.
+  The state machine is declared once, in `aivs-schemas`. A submission also
+  has a `kind` (`content`, or a `proposal`, §3.6), a `lane` (`review`, `fast`
+  or `post_moderated`, §3.1), a `source` (`member`, or `system` for a
+  machine's filing, which the AI gate keys on), and a `version` that every
+  amendment must name: a stale one is refused with 409 (SF-102).
+- **Search** (`GET /api/v1/search`, `/portal/search`; SF-11) reads only what
+  the caller may already read, takes only each object's latest visible
+  version, skips revoked objects, and shows no totals, ranking or snippets.
 - **STIX objects** are stored as received (`raw`) with a few indexed columns
   (`cve_id` among them). Every object in a bundle is validated, and the
   extension allow-list is applied at every nesting level.
@@ -59,7 +66,7 @@ E. Later phases are described, as built, in their own sections below:
   provenance, `discovery_scope`, `cve_status`, affected products, CVSS v4 and
   embargo metadata ([`stix-extension.md`](stix-extension.md)).
 - **Extension 2.0** (its own identifier; 1.0 stays accepted, and an object
-  carries one or the other) brings the §4 vocabularies onto three types:
+  carries one or the other) brings the §4 vocabularies onto four types:
   - `vulnerability`: SSVC decision points, EPSS, KEV, CVSS v3, and affected
     versions as `vers:` ranges with `fixed_versions`;
   - `course-of-action`: the CSAF remediation category plus ours, the CSAF
@@ -148,8 +155,8 @@ as a reference once NVD is ingested (planned). None becomes a new object.
 **Only the owner versions an object; everyone else references it.** STIX
 consumers merge by `stix_id` + `modified`, so a newer version filed by a
 third party would silently replace the owner's content in every member's
-TIP. Validate and distribute refuse any non-`relationship` object whose
-`stix_id` was previously distributed by a different organisation.
+TIP. Validate and distribute refuse any object, relationships included,
+whose `stix_id` was previously distributed by a different organisation.
 `supersession` means same owner, same `stix_id`, later `modified`.
 
 **The contribution unit is the existing submission.** A contributor files a
@@ -384,7 +391,10 @@ In progress. Built:
   list, which widens it again. Symbols use the `ecosystem_specific.imports`
   shape Go's tooling reads.
 
-Planned: intake from CVE 5.x and OSV records through the KEV/NVD script.
+Intake from CVE 5.x and OSV records is its own script,
+`scripts/import-conditions.py` (SF-95), run as the automation identity; the
+notes it files carry an `aivs-condition-import` external reference and wait as
+drafts for an editor.
 
 ### 3.6 Phase I: documents
 
@@ -392,7 +402,11 @@ Built: documents, grants, keys and finishing (slices I1-I3; SF-98 to
 SF-101), and proposals (I4; SF-102, SF-103). Designed, not built: templates
 (I5).
 
-- **`documents`, `document_versions`, `document_comments`, `document_grants`**:
+- **States**: a document is a `draft` or `in_review` while its owner names
+  who may read or edit it; `finished` ends the document surface; `archived`
+  keeps it read-only (an offboarded owner's documents are archived).
+- **`documents`, `document_versions`, `document_comments`, `document_grants`,
+  `document_reads`**:
   the second exception to the principle, because STIX has no object for a
   draft being written by several organisations. A finished document becomes
   a `report` SDO, filed in the owner's name (anonymous unless it asks for
@@ -407,7 +421,13 @@ SF-101), and proposals (I4; SF-102, SF-103). Designed, not built: templates
   report.
 - **Grants are on documents only**: an organisation or an operator, `view`
   or `edit`, with `expires_at`, bounded to principals the granter can already
-  see. STIX objects keep circles. No resource has two visibility mechanisms.
+  see: the owner firm and its people, and firms that share an open interval in
+  an active circle with it. Only people in the owner firm with edit permission
+  grant. A firm is found by its sharing code (`org_sharing_codes`, hashed,
+  shown once, rotated by its own org admins) or from a picker, as the
+  deployment chooses (`AIVS_DOCUMENT_RECIPIENT_LOOKUP`, SF-99/SF-100).
+  Each read of a finished body is recorded in `document_reads`. STIX objects
+  keep circles. No resource has two visibility mechanisms.
 - **Each document has its own data-encryption key**, sealed by `secretbox`.
   Every ciphertext under it carries a per-row binding, so a row cannot be
   moved, replayed or re-threaded.
@@ -415,8 +435,8 @@ SF-101), and proposals (I4; SF-102, SF-103). Designed, not built: templates
   `proposal`, targeting the newest version of an object the proposer can
   read, limited to an allow-list of paths per type (what is fixed, what is
   affected, what to do), each value parsed at filing. It stores no
-  `stix_objects` row and never leaves draft, so it is never in front of a
-  member; its values live in `submission_proposals`. It is read by the
+  `stix_objects` row and is only ever a draft or withdrawn (a check
+  constraint), so it is never in front of a member; its values live in `submission_proposals`. It is read by the
   proposer, the object's owner and the ISAC's reviewers. The owner accepts by
   filing its own next version, built by the server from its newest
   distributed version, as a draft for the ordinary review; that version
@@ -428,6 +448,12 @@ SF-101), and proposals (I4; SF-102, SF-103). Designed, not built: templates
   "a system proposal lowering CVSS or SSVC" cannot arise; the gate's
   lowering rule still applies to whatever is accepted. A draft's own
   amendments name the version they were made from (SF-102).
+  What can be proposed: on a `vulnerability` or `course-of-action` carrying
+  the 2.0 extension, `affected_products` (and an entry's `fixed_versions`),
+  `remediation_summary`, `workaround_available`, and the course-of-action
+  remediation properties. An owner does not propose on its own object.
+  Outcomes are `open`, `accepted`, `declined` and `withdrawn`; accepting is
+  refused once the target has a newer version.
 
 ---
 
@@ -445,8 +471,8 @@ body later defines (NVD in particular, §4.1).
 | **CVE** | `external_references[cve]`; `cve_id`; `cve_status`. | Id format; CVE 5.x `affected[]` shape. | `cve_status`: the pre-CVE phase has no standard. |
 | **NVD records** | `external_references[source_name=nvd]` on the matching object; `provenance.source` per property (both planned: nothing ingests NVD yet). | Whatever NVD issues. | Our values keep their own names beside NVD's; `isac_assessment` records agreement or contradiction. |
 | **CWE** | `external_references[cwe]`; `grouping(context=weakness-class)` (planned); `cwe_ids[]`. | Ids. | The `weakness-class` context value. |
-| **CVSS** | v4 (exists) and v3.1 vector strings. | Verbatim. | — |
-| **SSVC** | `ssvc` on `vulnerability` (CISA v2 decision points); coordinator tree for priority; deployer tree in Tier 2. | Decision-point names and values. | The decision shown with its factors; only an editor's override is stored. |
+| **CVSS** | v4 (exists) and v3.0/v3.1 vector strings. | Verbatim. | — |
+| **SSVC** | flat `ssvc_*` properties on `vulnerability` (CISA v2 decision points); coordinator tree for priority; deployer tree in Tier 2. | Decision-point names and values. | The decision shown with its factors; only an editor's override is stored. |
 | **EPSS** | `epss_score/percentile/date`. | FIRST's fields. | — |
 | **CISA KEV** | `kev_listed/date_added/due_date/ransomware_use`. | KEV's fields. | — |
 | **CSAF 2.0** | `course-of-action.category` = `remediation.category`; `restart_required`; `product_ids` and `revision_history` on advisories (planned). Product tree not adopted. | Remediation, restart and tracking vocabularies. | `validation`, `rollback`, `action_type`, `residual_risk`, `validation_check`: CSAF stops before verification. |
@@ -461,7 +487,7 @@ body later defines (NVD in particular, §4.1).
 | **OpenTelemetry; Prometheus exposition** | `/metrics`. | Prometheus text format. | — |
 | **OCSF, CEF, RFC 5424 syslog** | Platform detection alerts and log forwarding to the ISAC's SIEM. | OCSF Detection Finding class; CEF. Syslog over TLS is the deployment's forwarder, not the app (NFR-S13). | — |
 | **OIDC + SCIM 2.0** | Sign-in (OIDC, built in M) and provisioning (SCIM, planned, L) from the ISAC's directory. | Standard claims; SCIM Users and Groups. | Group → circle and issuer → role mappings. |
-| **Relationship tuples (Zanzibar shape)** | `access_grants` as `(resource, relation, principal)` (I). | The tuple shape. | `expires_at`. |
+| **Relationship tuples (Zanzibar shape)** | `document_grants` as (document, permission, organisation or operator), built in I. | The tuple shape. | `expires_at`. |
 
 The last three rows describe operational interfaces rather than
 intelligence. They are listed because the same rule applies to them: a

@@ -13,7 +13,7 @@ the platform is meant to follow a vulnerability from that first finding through
 CVE issuance to the detection, mitigation and verification work that follows.
 The later stages are carried by **extension 2.0** (section 9): the
 vocabularies defenders work from, taken verbatim from existing standards, on
-`vulnerability`, `course-of-action` and `indicator`, plus a separate
+`vulnerability`, `course-of-action`, `indicator` and `note`, plus a separate
 **provenance** extension. Both are accepted today alongside 1.0. Sections 1–8
 describe 1.0; section 9 describes what 2.0 adds and changes.
 
@@ -38,9 +38,9 @@ Implementation: `packages/aivs-schemas/src/aivs_schemas/extension/`.
 The extension definition id is **minted once and never changes**. A new
 identifier would be a new, unrecognised extension to every member's TIP, and
 every consumer's parsing rule would have to be updated. `extension_definition_sdo()`
-enforces this at load time: if `definition.json` declares an id other than the
-constant in `builders.py`, it raises `RuntimeError` rather than serving a
-mismatched pair.
+checks this when it loads the definition: if `definition.json` declares an id
+other than the constant in `builders.py`, it raises `RuntimeError` rather than
+return a mismatched pair. Only the tests call it today (below).
 
 The authoring identity is the **AIVS project's** identity, deliberately distinct
 from any hosting ISAC's identity. The extension is shared across deployments; the
@@ -48,8 +48,12 @@ ISAC identity is per-instance and appears in `created_by_ref` on content.
 
 ### The extension-definition SDO
 
-Published in every distributed bundle, so a consumer meeting the extension for
-the first time can resolve what it means without an out-of-band lookup:
+Published with this repository, in `aivs_schemas/extension/definition*.json`.
+**The server does not serve it**: TAXII envelopes carry the stored objects and
+nothing else (`taxii-mapping.md` §5), and ingest refuses a submitted
+`extension-definition`, so no member can supply a definition either. A consumer
+that wants to resolve the extension ids takes the definitions from here. The
+1.0 definition:
 
 ```json
 {
@@ -94,7 +98,9 @@ Two functions close the gap, and both run on every inbound object:
 ```python
 ALLOWED_EXTENSION_IDS = frozenset(
     {
-        AIVS_EXTENSION_ID,  # extension-definition--530ad906-…
+        AIVS_EXTENSION_ID,  # 1.0, extension-definition--530ad906-…
+        AIVS_INTEL_EXTENSION_ID,  # 2.0
+        AIVS_PROVENANCE_EXTENSION_ID,  # provenance 1.0
         TLP20_EXTENSION_DEFINITION_ID,  # extension-definition--60a3c5c5-…
     }
 )
@@ -105,17 +111,26 @@ ALLOWED_EXTENSION_IDS = frozenset(
   It rejects rather than ignores: silently dropping an unrecognised extension
   would change the meaning of content a member may have relied on, and silently
   keeping it would redistribute unvalidated data.
-- **`validate_stix_object(obj)`** runs the allowlist check and then validates any
-  AIVS extension body against the JSON Schema, raising `ExtensionValidationError`
-  with up to five path-qualified messages.
+- **`validate_stix_object(obj)`** runs the allowlist check, refuses forgeries
+  (a submitted `extension-definition`, or a `marking-definition` reusing a
+  standard TLP id), applies the type policy (§9), refuses an object carrying
+  both 1.0 and 2.0, validates the 1.0 body, the 2.0 body for the object's type
+  and the provenance body against their JSON Schemas, and refuses the
+  provenance fields only the server writes. It raises `ExtensionValidationError`
+  (with up to five path-qualified messages) or `ObjectPolicyError`.
+
+Bundles are bounded too: at most `MAX_BUNDLE_OBJECTS` (5,000) objects, and the
+allowlist is applied to nested extensions down to 12 levels, beyond which an
+object is refused.
 
 Neither is optional, and callers must apply them to **every object in a bundle**,
 not only the ones they intend to read. An object AIVS ignores is still an object
 AIVS stores and redistributes.
 
-Note also that only two extension ids are accepted. The TLP 2.0 definition is on
-the list because TLP 2.0 markings are themselves property extensions (§5) —
-without it, a correctly marked object would be rejected.
+Note also that only these four extension ids are accepted. Provenance 1.1 is
+deliberately not among them: only the server writes it (§9). The TLP 2.0
+definition is on the list because TLP 2.0 markings are themselves property
+extensions (§5) — without it, a correctly marked object would be rejected.
 
 ---
 
@@ -140,10 +155,11 @@ only.
 
 `discovery_scope` is the field that keeps AIVS clear of the coordinated-
 disclosure consent problem. The extension accepts no value meaning "a third
-party's software". The server's enum reserves two for the planned split by
-disclosure (`disclosed_third_party`, `coordinated_disclosure`), and every path
-refuses them, with the text an unknown value gets, until that split's
-enforcement lands:
+party's software". The two scopes of the split by disclosure,
+`disclosed_third_party` and `coordinated_disclosure`, are a *submission's*
+scope, decided against the ISAC's record of the target
+(`services/disclosure.py`); an extension body accepts only the three own-finding
+values below, and refuses the other two with the text an unknown value gets:
 
 | Value | Meaning |
 | --- | --- |
@@ -190,6 +206,7 @@ one and not the other.
 | `workaround_available` | boolean | | |
 | `cve_id` | string | `^CVE-[0-9]{4}-[0-9]{4,}$` | |
 | `exploit_chain_position` | integer | 1–100 | 1-based position within an exploit chain. |
+| `sealed_payload`, `sealed_payload_recipients`, `sealed_payload_content_type` | | | **Reserved** for sealed content (`encryption-design.md`, designed, unbuilt). The schema accepts them, and `sealed_payload` requires `sealed_payload_recipients`; nothing in the server reads them. |
 
 `ai_discovery_method` values (hyphenated, matching STIX style):
 `sast-harness`, `dast`, `fuzzing`, `exploit-chain-search`, `model-audit`,
@@ -197,7 +214,7 @@ one and not the other.
 
 ### Conditional rules
 
-Three `allOf` clauses in the JSON Schema, each with a stated reason:
+Four `allOf` clauses in the JSON Schema, each with a stated reason:
 
 1. **`cve_id` is required when `cve_status` is `assigned` or `published`, and
    forbidden otherwise.** Prevents a placeholder id being read as authoritative
@@ -207,6 +224,8 @@ Three `allOf` clauses in the JSON Schema, each with a stated reason:
    without a release time is not an embargo.
 3. **`cvss_v4_base_score` requires `cvss_v4_vector`.** A score without its vector
    cannot be audited or recomputed.
+4. **`sealed_payload` requires `sealed_payload_recipients`.** A sealed body
+   nobody is named to open is unreadable by design.
 
 ### Where the two validators differ
 
@@ -698,6 +717,9 @@ embargo needs a release time, and a CVSS score needs its vector. A test pins eac
 | `kev_date_added`, `kev_due_date` | `YYYY-MM-DD`; only with `kev_listed: true` | CISA KEV |
 | `kev_ransomware_use` | `Known`, `Unknown`; only with `kev_listed: true` | CISA KEV |
 | `novel_attack_vector` | boolean | Ours |
+| `nvd_published` | `YYYY-MM-DD`, NVD's published date; with `kev_date_added`, what lead time is measured against | NVD |
+| `isac_assessment` | `confirms`, `adds`, `contradicts`, `no_position`: the ISAC's position relative to the public record | Ours |
+| `isac_assessment_delta` | `[{property, public_value?, isac_value}]`, 1–50 entries; required with `adds` or `contradicts`, refused otherwise | Ours |
 
 The SSVC decision points are flat properties rather than one `ssvc` object.
 The `stix2` registration cannot describe an enumeration inside a nested
@@ -788,6 +810,26 @@ standard properties. On every inbound `attack-pattern`:
 - every `kill_chain_phases` entry must name both `kill_chain_name` and
   `phase_name`.
 
+### Type rules that apply with or without an extension
+
+A rule about a type runs on the STIX type, so leaving an extension off does not
+avoid it (`extension/policy.py`):
+
+- **STIX cyber-observables are refused as top-level objects**: `artifact`,
+  `autonomous-system`, `directory`, `domain-name`, `email-addr`,
+  `email-message`, `file`, `ipv4-addr`, `ipv6-addr`, `mac-addr`, `mutex`,
+  `network-traffic`, `process`, `software`, `url`, `user-account`,
+  `windows-registry-key`, `x509-certificate`. They carry no `modified` to
+  version them by; an observable is stated in an indicator's pattern or in
+  `observed-data`.
+- **`observed-data` may not embed an `artifact`**, which would carry a
+  member's file content to every circle member.
+- **An `aivs-document` external reference is refused** on any submitted
+  object: the server writes it when a finished document files its report
+  (SF-101).
+- The condition import marks the notes it files with an `aivs-condition-import`
+  external reference.
+
 ### The provenance extension
 
 This is a separate extension, valid on any object type
@@ -818,6 +860,8 @@ object to 1.1 when it records an accepted proposal, keeping the submitter's
 `generated_by` and `factors`, and validate then writes the reviewer into the
 1.1 body. A submitted object carrying 1.1 is refused as any extension AIVS
 does not accept is: no submitter may say what another firm proposed.
+`provenance_body` reads either version. Proposals apply only to objects that
+carry the 2.0 extension.
 
 ### What the server indexes from 2.0
 

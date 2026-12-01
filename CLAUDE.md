@@ -272,7 +272,11 @@ rules: a patch re-applies *the defect as it was written*, not merely a deleted
 guard (deleting one term of `_isac_human` survived because another term covered
 for it, which is a test gap, not a pass). If you change a line a patch touches,
 run that patch in the same commit; when it no longer applies, rewrite it against
-the new code, and never delete it to make the run green. And run it only in a
+the new code, and never delete it to make the run green. The suite checks
+that every patch still applies (`tests/test_mutation_patches_apply.py`):
+two drifted on 2026-12-01 in commits whose author skipped this rule, and a
+full mutation run found them an hour later (T1, T19). It checks applying, not
+killing; the runner still decides that. And run it only in a
 worktree of your own or in CI: while a patch is applied, its files hold the
 defect, and the script refuses a tree whose target files have uncommitted
 changes. A patch naming several tests must turn each of them red: the

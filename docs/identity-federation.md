@@ -401,8 +401,10 @@ constraint makes a session either certificate-bound or SSO-bound, never both
 and never neither. Each request re-checks that the issuer is still the
 configured member issuer, the device, the maximum age, that the operator is
 active and still linked to that subject, and that the organisation is active
-and is not the hosting ISAC. Its roles are intersected with `ANALYST` and
-`ORG_ADMIN`, whatever the operator row holds. The callback answers with a page
+and is not the hosting ISAC. The operator may hold only `ANALYST` and
+`ORG_ADMIN`: one holding any other role is refused at the link, at sign-in and
+on every request, never narrowed, because narrowing would strip a role that
+restricts (an `auditor` would pass every door that refuses auditors). The callback answers with a page
 that refreshes to the portal, because a `SameSite=Strict` cookie set on a
 redirect that continues the IdP's cross-site navigation is not sent on it.
 

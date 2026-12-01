@@ -1,0 +1,25 @@
+Mutation M1225: an SSO session narrows an auditor to no role instead of refusing it
+Re-applies: the resolver as first written: operator_roles = roles & SSO_ROLES, with no role check
+
+Expect red: packages/aivs-server/tests/unit/test_member_sso.py::test_a_session_whose_operator_now_holds_another_role_is_refused
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
+--- a/packages/aivs-server/src/aivs_server/auth/sessions.py
++++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
+@@ -515,7 +515,6 @@
+     operator = await _load_active_operator(session, row, now=now)
+     if (operator.federated_issuer, operator.federated_subject) != (row.idp_issuer, row.idp_subject):
+         raise SessionRejectedError("sso_identity_changed")
+-    require_sso_roles(operator)
+     organization = await _load_active_organization(session, row)
+     if organization.org_type is OrgType.ADMIN:
+         raise SessionRejectedError("sso_staff_refused")
+@@ -533,7 +532,7 @@
+         circles=circles,
+         cert_fingerprint=None,
+         operator_id=operator.id,
+-        operator_roles=frozenset(operator.roles),
++        operator_roles=frozenset(operator.roles) & SSO_ROLES,
+         request_id=request_id,
+         source_ip=source_ip,
+     )

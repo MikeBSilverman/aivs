@@ -1,0 +1,15 @@
+Mutation M1227: SSO links a pre-provisioned auditor to an IdP subject
+Re-applies: _require_linkable without its role check
+
+Expect red: packages/aivs-server/tests/unit/test_member_sso.py::test_a_member_auditor_is_not_linked_or_signed_in_by_sso
+
+diff --git a/packages/aivs-server/src/aivs_server/services/sso.py b/packages/aivs-server/src/aivs_server/services/sso.py
+--- a/packages/aivs-server/src/aivs_server/services/sso.py
++++ b/packages/aivs-server/src/aivs_server/services/sso.py
+@@ -166,6 +166,3 @@
+         raise SsoRejectedError(reason)
+     # Before the link is written: an operator the session would refuse (an
+     # auditor, say) must not be bound to an IdP subject on the way there.
+-    if not set(operator.roles) <= SSO_ROLES:
+-        reason = "role_not_federable"
+-        raise SsoRejectedError(reason)

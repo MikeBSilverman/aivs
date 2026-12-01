@@ -418,6 +418,29 @@ async def test_a_pre_provisioned_person_outside_the_domains_is_not_linked(
     assert person.federated_subject is None
 
 
+@pytest.mark.requirement("SF-65")
+async def test_a_member_auditor_is_not_linked_or_signed_in_by_sso(
+    sso_app, idp, member, make_operator, session
+):
+    """An auditor reads the audit trail and nothing else (SF-78). Through SSO
+    its role was narrowed away and the session read content as an analyst; it
+    is refused before the link is written. The pair is the registered analyst
+    linked in ``test_with_provisioning_off_a_registered_person_is_still_linked``."""
+    auditor, _seed = await make_operator(
+        member,
+        email="auditor@meridian.test",
+        roles=(OperatorRole.AUDITOR,),
+        role_expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(days=30),
+    )
+
+    _client, refused, _subject = await sign_in(sso_app, idp, email="auditor@meridian.test")
+
+    assert refused.status_code == 403
+    assert await refused_reason(session) == "role_not_federable"
+    await session.refresh(auditor)
+    assert auditor.federated_subject is None
+
+
 @pytest.mark.requirement("SF-104")
 async def test_a_firm_with_no_recorded_domain_links_nobody_new(
     sso_app, idp, make_org, isac_org, session
@@ -468,9 +491,10 @@ async def test_an_sso_session_for_the_hosting_isac_is_refused_whatever_its_row_s
 ):
     """Sign-in refuses the staff group first; this is the resolver's own check,
     for a row that came about some other way. The pair is the member session
-    resolving in every other test here."""
+    resolving in every other test here. The row holds a member role, as such a
+    row would have to: an ISAC role is refused earlier, by the role check."""
     configured = sso_settings(settings)
-    operator, _seed = await make_operator(isac_org, roles=(OperatorRole.ISAC_EDITOR,))
+    operator, _seed = await make_operator(isac_org, roles=(OperatorRole.ANALYST,))
     operator.federated_issuer, operator.federated_subject = ISSUER, "staff-subject"
     now = dt.datetime.now(dt.UTC)
     established = await establish_sso_session(
@@ -1014,6 +1038,43 @@ async def test_a_session_past_its_maximum_age_is_refused_whatever_its_expiry_say
     await session.commit()
     with pytest.raises(SessionRejectedError, match="sso_max_age"):
         await _resolve(session, configured, token, now=later)
+
+
+@pytest.mark.requirement("SF-65")
+async def test_a_session_whose_operator_now_holds_another_role_is_refused(session, sso_row):
+    """Refused, not narrowed: an operator made an auditor after linking keeps no
+    SSO session, so no door that refuses an auditor is skipped by losing the role."""
+    configured, token, _row, operator = sso_row
+    operator.roles = [OperatorRole.AUDITOR]
+    operator.role_expires_at = dt.datetime.now(dt.UTC) + dt.timedelta(days=30)
+    await session.commit()
+    with pytest.raises(SessionRejectedError, match="sso_role_not_allowed"):
+        await _resolve(session, configured, token)
+
+
+@pytest.mark.requirement("SF-65")
+async def test_no_sso_session_is_established_for_an_operator_holding_another_role(
+    session, settings, member, make_operator
+):
+    auditor, _seed = await make_operator(
+        member,
+        roles=(OperatorRole.AUDITOR,),
+        role_expires_at=dt.datetime.now(dt.UTC) + dt.timedelta(days=30),
+    )
+    auditor.federated_issuer, auditor.federated_subject = ISSUER, "auditor-subject"
+    with pytest.raises(SessionRejectedError, match="sso_role_not_allowed"):
+        await establish_sso_session(
+            session,
+            sso_settings(settings),
+            operator=auditor,
+            issuer=ISSUER,
+            subject="auditor-subject",
+            device_cookie="device",
+            amr=("pwd", "mfa"),
+            source_ip=None,
+            user_agent=None,
+            now=dt.datetime.now(dt.UTC),
+        )
 
 
 @pytest.mark.requirement("SF-65")

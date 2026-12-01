@@ -59,10 +59,12 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "LOCKOUT_THRESHOLD",
+    "SSO_ROLES",
     "SessionRejectedError",
     "authenticate_operator",
     "establish_session",
     "establish_sso_session",
+    "require_sso_roles",
     "resolve_session",
     "resolve_sso_session",
     "revoke_session",
@@ -414,11 +416,27 @@ async def _load_active_organization(session: AsyncSession, row: PortalSession) -
 # ---------------------------------------------------------------------------
 # SSO sessions: a member's person over ordinary TLS
 # ---------------------------------------------------------------------------
-#: Roles an SSO session may carry. The member tenant can never yield an ISAC
-#: role, whatever the operator row says (identity-federation.md §2).
-_SSO_ROLES: Final[frozenset[OperatorRole]] = frozenset(
+#: The only roles an operator signing in through the member IdP may hold. The
+#: member tenant can never yield an ISAC role (identity-federation.md §2), and
+#: an operator holding anything else is refused, never narrowed: see
+#: :func:`require_sso_roles`.
+SSO_ROLES: Final[frozenset[OperatorRole]] = frozenset(
     {OperatorRole.ANALYST, OperatorRole.ORG_ADMIN}
 )
+
+
+def require_sso_roles(operator: Operator) -> None:
+    """Refuse an operator holding any role an SSO session may not carry.
+
+    The first form narrowed the roles instead (``operator.roles & SSO_ROLES``).
+    That is safe for a role that grants and wrong for one that restricts: it
+    stripped ``auditor``, and with it every door that refuses an auditor, so a
+    member's auditor signed in through SSO would have read its firm's content
+    as an analyst (T1, 2026-12-01, found while auditing the docs). Refusing is
+    right for both kinds.
+    """
+    if not set(operator.roles) <= SSO_ROLES:
+        raise SessionRejectedError("sso_role_not_allowed")
 
 
 async def establish_sso_session(
@@ -444,6 +462,7 @@ async def establish_sso_session(
     session (``establish_session``): sign-in resolved it as active, and an
     offboarding committed in between must not be met by a fresh session.
     """
+    require_sso_roles(operator)
     if not await org_still_active(session, operator.org_id):
         raise SessionRejectedError("org_not_active")
     token = generate_session_token()
@@ -496,6 +515,7 @@ async def resolve_sso_session(
     operator = await _load_active_operator(session, row, now=now)
     if (operator.federated_issuer, operator.federated_subject) != (row.idp_issuer, row.idp_subject):
         raise SessionRejectedError("sso_identity_changed")
+    require_sso_roles(operator)
     organization = await _load_active_organization(session, row)
     if organization.org_type is OrgType.ADMIN:
         raise SessionRejectedError("sso_staff_refused")
@@ -513,7 +533,7 @@ async def resolve_sso_session(
         circles=circles,
         cert_fingerprint=None,
         operator_id=operator.id,
-        operator_roles=frozenset(operator.roles) & _SSO_ROLES,
+        operator_roles=frozenset(operator.roles),
         request_id=request_id,
         source_ip=source_ip,
     )

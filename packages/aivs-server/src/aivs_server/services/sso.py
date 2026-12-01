@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from aivs_schemas.enums import OperatorRole, OrgStatus, OrgType
 from aivs_server.auth.oidc import SsoRejectedError, VerifiedIdentity
+from aivs_server.auth.sessions import SSO_ROLES
 from aivs_server.db.models import Operator, Organization
 from aivs_server.services.mail_domains import address_in_organisation_domains
 
@@ -162,4 +163,9 @@ def _require_linkable(operator: Operator, organization: Organization) -> None:
         raise SsoRejectedError(reason)
     if not operator.is_active:
         reason = "operator_inactive"
+        raise SsoRejectedError(reason)
+    # Before the link is written: an operator the session would refuse (an
+    # auditor, say) must not be bound to an IdP subject on the way there.
+    if not set(operator.roles) <= SSO_ROLES:
+        reason = "role_not_federable"
         raise SsoRejectedError(reason)

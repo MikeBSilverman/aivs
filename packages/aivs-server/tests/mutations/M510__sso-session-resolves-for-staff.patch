@@ -6,9 +6,9 @@ Expect red: packages/aivs-server/tests/unit/test_member_sso.py::test_an_sso_sess
 diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
 --- a/packages/aivs-server/src/aivs_server/auth/sessions.py
 +++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
-@@ -475,7 +475,7 @@
-     if (operator.federated_issuer, operator.federated_subject) != (row.idp_issuer, row.idp_subject):
+@@ -517,7 +517,7 @@
          raise SessionRejectedError("sso_identity_changed")
+     require_sso_roles(operator)
      organization = await _load_active_organization(session, row)
 -    if organization.org_type is OrgType.ADMIN:
 +    if False:

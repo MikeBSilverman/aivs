@@ -6,10 +6,10 @@ Expect red: packages/aivs-server/tests/unit/test_member_sso.py::test_no_sso_sess
 diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
 --- a/packages/aivs-server/src/aivs_server/auth/sessions.py
 +++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
-@@ -432,8 +432,6 @@
-     session (``establish_session``): sign-in resolved it as active, and an
+@@ -463,8 +463,6 @@
      offboarding committed in between must not be met by a fresh session.
      """
+     require_sso_roles(operator)
 -    if not await org_still_active(session, operator.org_id):
 -        raise SessionRejectedError("org_not_active")
      token = generate_session_token()

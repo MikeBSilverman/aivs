@@ -58,6 +58,9 @@ SELECT DISTINCT a.usename || ' superuser=' || r.rolsuper
 SELECT 'member can act as staff=' || pg_has_role('aivs_member', 'aivs_app', 'MEMBER');
 SQL
 # → the six *_deny_update / *_deny_delete / *_deny_truncate triggers
+#   (on these two tables; the same triggers guard audit_stream_modes,
+#   attribution.submitters, model_reads, document_versions, document_comments
+#   and document_reads -- name them in the first query to see all of them)
 # → aivs                      the owner owns the tables, never the app's roles
 # → aivs_app superuser=false     the staff login (your AIVS_DB_APP_USER): the
 #                                ISAC's staff and every background job
@@ -104,19 +107,15 @@ If any of this fails, stop and fix it. Everything downstream assumes it.
 ### 1.2 Create the ISAC's own organization
 
 The hosting ISAC is itself an `Organization`, with `org_type = admin`. It is the
-tenant operator, not a sharing participant.
+tenant operator, not a sharing participant. It is created by the same command
+as the first system administrator (§1.3): `bootstrap_operator --org-slug
+<slug> --org-name "<legal name>"` creates it active, if it does not exist yet,
+and refuses a second ISAC organisation. The API refuses `org_type = admin`.
 
-| Field | Value |
-| --- | --- |
-| `name` | The ISAC's legal name |
-| `slug` | e.g. `meridian-isac` (lowercase, `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`) |
-| `org_type` | `admin` |
-| `status` | `active` |
-| `stix_identity_id` | A generated `identity--<uuid>` — this becomes `created_by_ref` on anonymised content and on objects the instance authors |
-
-The `stix_identity_id` is unique and format-checked in the database. Generate it
-once; it is baked into every object you distribute anonymously and appears in
-members' TIPs forever.
+The server generates its `stix_identity_id` (`identity--<uuid>`), which becomes
+`created_by_ref` on anonymised content and on objects the instance authors. It
+is baked into every object you distribute anonymously and appears in members'
+TIPs forever.
 
 ### 1.3 Create the first system administrator
 
@@ -208,8 +207,9 @@ agreement signed → create org (pending) → sign CSR → register fingerprint
 
 ### 2.1 Create
 
-`name`, `slug`, `org_type`, `contact_email`, and a generated `stix_identity_id`.
-Status starts `pending`, and a `pending` org can do nothing — `is_active()` is
+From the portal's organisations page, or `POST /api/v1/orgs` with `slug`,
+`name`, `org_type` and optionally `contact_email`; the server generates the
+`stix_identity_id`. Status starts `pending`, and a `pending` org can do nothing — `is_active()` is
 the first check in every authorization predicate.
 
 Do not create the organization before the membership agreement is executed. The
@@ -217,7 +217,9 @@ agreement is what makes the TLP and embargo obligations enforceable, and the gap
 between "enrolled" and "contractually bound" is the gap where an incident lives.
 
 A `government` organisation is refused, at both the API and the portal, until
-`AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED=true`. Its retrieval receipts and audit
+`AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED=true`. Under compose that setting goes
+in a compose override of your own, not only `deploy/.env`: the base file does
+not pass it (`deployment-topology.md` §4, Configuration). Its retrieval receipts and audit
 rows are kept like any member's, and they prove that an agency collected a
 named warning at a known time: a discoverable record. Set it only once the
 membership agreement answers that (sharing agreement outline, §10).
@@ -239,15 +241,12 @@ the key here, which means you must transport it to the member over an
 out-of-band encrypted channel and delete your copy. A key that has been emailed
 is a key that must be re-issued.
 
-Register in `client_certificates`:
-
-| Column | Source |
-| --- | --- |
-| `fingerprint_sha256` | Computed from the signed certificate, lowercase hex, database-check-constrained to `^[0-9a-f]{64}$` |
-| `subject_dn`, `issuer_dn`, `serial_hex` | From the certificate |
-| `not_before`, `not_after` | From the certificate |
-| `label` | What it is for: `taxii-prod`, `submit-batch`, `soc-analyst` |
-| `status` | `active` |
+Register it: `POST /api/v1/orgs/{id}/certificates` (or the organisation's page
+in the portal) with the certificate's PEM and a `label` saying what it is for
+(`taxii-prod`, `submit-batch`, `soc-analyst`). The server derives the
+fingerprint, subject, issuer, serial and validity from the certificate itself,
+and refuses one not issued by the pinned issuing CA; no caller ever supplies a
+fingerprint.
 
 **Read the fingerprint back to the member over a different channel than the one
 the certificate travelled on.** It takes ten seconds and it is the only
@@ -256,11 +255,14 @@ hold.
 
 ### 2.3 Activate
 
-Set `status = active`. Effective on their next request; nothing to restart.
+`POST /api/v1/orgs/{id}/activate`, or the portal's Activate button. Effective on
+their next request; nothing to restart.
 
 ### 2.4 Add to circles
 
-Choose the role deliberately:
+`POST /api/v1/circles/{id}/members` (identifiers and/or slugs, with an optional
+role; unknown names fail the whole batch, existing members are skipped), or the
+circle's page in the portal. Choose the role deliberately:
 
 | Role | Grants |
 | --- | --- |
@@ -298,8 +300,8 @@ correct, spec-conformant response and usually means step 2.4 was missed.
 | Add an organization | Takes effect on their next request. They will see content distributed **from that point on**; the `distributions` rows that already exist are not retro-visible to a new member unless you explicitly distribute to them. |
 | Change a role | Effective immediately. |
 | Remove an organization | They stop being able to read. **They keep what they already pulled** — you cannot unring that bell, which is why removal is a contractual conversation, not just a config change. |
-| Deactivate a circle (`is_active = false`) | Prefer this to deleting. Deleting a circle cascades its memberships, and `distributions` has a `RESTRICT` foreign key to `circles`, so a circle with distributed content cannot be deleted at all. That restriction is deliberate. |
-| Change `minimum_tlp` | Affects future distributions only. It does not re-mark or withdraw content already distributed. |
+| Deactivate a circle (`is_active = false`) | **No API or portal action does this yet**; it is a database change, so record it by hand. Prefer it to deleting. Deleting a circle cascades its memberships, and `distributions` has a `RESTRICT` foreign key to `circles`, so a circle with distributed content cannot be deleted at all. That restriction is deliberate. |
+| Change `minimum_tlp` | **No API or portal action does this yet**; set at creation. Affects future distributions only. It does not re-mark or withdraw content already distributed. |
 | Open a circle's TAXII inbox | Closed on every circle until an editor opens it: the **TAXII inbox** card on the circle's page, or `PUT /api/v1/circles/{id}/taxii-inbox` with `{"enabled": true}`. Opening it lets the circle's *contributors'* TAXII clients post to its collection; each post is a submission for review under source `system`, anonymous, under the AI gate, the disclosure split and the hourly allowance, and publishes nothing by itself. Recorded as `circle.taxii_inbox_set` with who switched it and which way. Close it the same way; posts are then refused with TAXII's 403. A replacement collection starts closed. |
 | Create a sandbox | Tick "sandbox" when you create it (or `"is_sandbox": true` over the API). Use one for a member's day-one TIP check and for exercises: its content travels the real TAXII path and counts in no figure the ISAC reports (telemetry reach, lead time). It cannot be changed afterwards, so no circle's figures change meaning halfway through. |
 
@@ -461,7 +463,7 @@ An embargo is per-submission (`embargoes`, unique on `submission_id`).
 
 **Not the scheduler.** Visibility is gated at read time on
 `Distribution.date_added <= now`, evaluated in SQL on every member request. The
-APScheduler sweeper (`AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS`, default 30s) flips
+sweeper (the `embargo_sweeper` background job, `AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS`, default 30s) flips
 `embargoes.status` and fires notifications — it is a convenience, not the gate.
 
 Operationally this means:
@@ -491,9 +493,12 @@ Operationally this means:
 
 ### Extending
 
-Extending pushes the release later. It requires updating the `distributions`
-rows' `date_added` for the affected objects, because that column — not the
-embargo row — is the gate.
+`POST /api/v1/submissions/{id}/embargo/extend` with the new `release_at`, or
+the submission's page in the portal; `isac_editor` only. It moves the
+`distributions` rows' `date_added` for the affected objects, because that
+column — not the embargo row — is the gate. Never edit those rows by hand: the
+endpoint takes the publication lock, and refuses an embargo already released
+or a time earlier than the current one (`services/embargo.py`).
 
 Extend only with the submitter's agreement, and only before members have been
 told to expect the original date. An extension after members have planned around
@@ -502,8 +507,10 @@ which it was.
 
 ### Lifting early
 
-Set `status = lifted_early` and bring the `distributions.date_added` values
-forward. Legitimate when the vulnerability is exploited in the wild, the
+`POST /api/v1/submissions/{id}/embargo/release` with a `reason`, or the portal;
+`isac_editor` only. It sets `lifted_early`, re-checks the content rules, and
+stamps the next millisecond under the publication lock, so no poller misses it
+(CLAUDE.md §5). Never do this by hand. Legitimate when the vulnerability is exploited in the wild, the
 submitter patches early, or a third party publishes first.
 
 The audit log records who did it and when. If a submitter's content is released
@@ -515,8 +522,9 @@ before they intended, they will ask; have the answer ready before they do.
 
 **The audit log is append-only, which changes what backup means here.**
 
-`audit_log` and `submission_transitions` cannot be updated or deleted, by trigger
-and by grant. They are the evidentiary basis for "we warned member X on this
+`audit_log`, `submission_transitions` and the other append-only tables
+(`deployment-topology.md` §4) cannot be updated or deleted, by trigger and by
+grant. They are the evidentiary basis for "we warned member X on this
 date". A restore that loses rows is not ordinary data loss — it is a break in the
 evidentiary chain, and there is nothing else that records the same facts, because
 nothing else is allowed to.
@@ -531,15 +539,17 @@ nothing else is allowed to.
 | CA material | Offline, encrypted media, two locations | On change |
 | Configuration and secrets | Secret manager, versioned | On change |
 | The key-encryption key file (`AIVS_SECRET_ENCRYPTION_KEY_PATH`) | Secret manager or offline media, **not beside the database backup** | On rotation |
+| The attribution key file (`AIVS_ATTRIBUTION_KEY_PATH`) | Secret manager or offline media, **not beside the database backup**, and apart from the key-encryption key | On rekey |
 
 **The key-encryption key is not part of the database backup, and must not be
 stored with it.** A backup that contains both the sealed columns and the key
 that opens them is a backup with no encryption at rest -- which is precisely the
 threat the key exists to answer, since the realistic disclosure is a stolen
 backup rather than a live host. Lose it entirely and every operator re-enrols
-their second factor and every member re-registers their webhook; neither failure
-announces itself, because both columns keep working right up until someone tries
-to sign in.
+their second factor, every member re-registers their webhook, and **every text
+document's whole history is unreadable, with no recovery**: each document's own
+key is sealed under it. None of these failures announces itself until someone
+tries to sign in, deliver, or open a document.
 
 **WAL archiving is not optional.** Nightly dumps alone mean a failure at 23:00
 loses a day of audit rows, and you cannot regenerate them. PITR bounds the loss
@@ -640,9 +650,11 @@ deletes the member's postures unless one is set.
 
 What it does: every certificate and portal session ends; every open circle
 membership closes as `offboarding`; operators are pseudonymised (their ids stay,
-so the audit log still resolves); the contact email is cleared; postures,
-webhooks, portal sessions and TAXII inbox statuses are deleted (postures kept
-under a hold). Contributions, receipts and the audit log are kept: they are
+so the audit log still resolves); the contact and digest email addresses are
+cleared; postures, webhooks, portal sessions, TAXII inbox statuses, mail
+domains, the sharing code, pending notices and email deliveries are deleted
+(postures kept under a hold); the member's text documents are archived, and
+every grant on them, or to the member, is closed as `offboarded`. Contributions, receipts and the audit log are kept: they are
 the record of what the member was sent, and its name stays on them.
 
 ### 7.3 Suspected certificate compromise
@@ -722,7 +734,14 @@ environment, so do not set `AIVS_SECRET_ENCRYPTION_KEY` or
 
 Dropping the previous key before step 4 is clean is the one way to lose these
 secrets, and it does not fail loudly: the rows remain, the application starts,
-and the loss surfaces as operators being told their authenticator code is wrong.
+and the loss surfaces as operators being told their authenticator code is wrong,
+or a document reported unreadable.
+
+**Documents re-seal their key, not their bodies.** The run re-seals each
+document's own key under the new key-encryption key and algorithm. Document
+bodies and comments are append-only and stay sealed under that document key,
+with the algorithm they were written with; a change of algorithm reaches them
+only through their key, never their ciphertext.
 A value that cannot be opened is reported and left untouched -- never
 overwritten -- so a mistaken run is recoverable as long as the old key still
 exists somewhere.
@@ -730,7 +749,9 @@ exists somewhere.
 **A rotation is not a remediation for a database disclosure.** If the sealed
 columns and the key were disclosed together, treat every TOTP seed and every
 webhook signing key as known: re-enrol the operators and have members
-re-register their webhooks. Re-sealing already-disclosed plaintext under a new
+re-register their webhooks. Treat every text document's body and comments as
+disclosed too, and tell their owners and grantees: they cannot be re-sealed,
+and their content is what was exposed. Re-sealing already-disclosed plaintext under a new
 key protects nothing.
 
 ### 7.4a Rekeying the attribution key
@@ -882,7 +903,12 @@ SELECT
 FROM submissions s
 JOIN distributions  d ON d.submission_id = s.id
 JOIN circles        c ON c.id = d.circle_id
-JOIN circle_memberships cm ON cm.circle_id = c.id AND cm.org_id = :org_id
+-- The membership interval the row became visible in: a firm that left and
+-- rejoined has two intervals, and a former member none that covers later rows.
+JOIN circle_memberships cm
+       ON cm.circle_id = c.id AND cm.org_id = :org_id
+      AND d.date_added >= cm.joined_at
+      AND (cm.left_at IS NULL OR d.date_added < cm.left_at)
 LEFT JOIN acknowledgments a
        ON a.submission_id = s.id AND a.org_id = :org_id
 WHERE s.id = :submission_id
@@ -926,6 +952,15 @@ collapses under examination:
 ---
 
 ## 9. Routine tasks
+
+**A setting named in this section reaches the app only if a compose file passes
+it.** The base file and each overlay pass a fixed list; a setting they do not
+name (`AIVS_AUTOMATION_WEBHOOKS_ENABLED`, `AIVS_DIGEST_DAILY_HOUR_UTC`, the
+intervals, the email-intake tunables and others) goes in a compose override of
+your own that adds it to the app's `environment:`. Set only in `deploy/.env`,
+it is ignored without a word (`deployment-topology.md` §4, Configuration).
+Check what took effect with `python -m aivs_server.config` in the app
+container.
 
 | Task | Cadence | Notes |
 | --- | --- | --- |
@@ -986,7 +1021,7 @@ Each finding is raised **once per rule window** and goes three ways:
 | `org_quarantined` | Any quarantine, including self-quarantine | Confirm the member knows, and start reconnection planning. |
 | `filer_mismatch` | A filing recorded in a firm's name that no audited creation names (checked over 24 h) | Only SQL on the member path can write one. Treat it as §7.5: find the request in the audit log by time, and do not distribute the submission. |
 | `owner_tag_mismatch` | A submission whose owner tag is not its recorded filer's, or that has no filer (checked over 24 h) | Nobody can act on it as its submitter, so it is inert, not harmful. Treat it as `filer_mismatch` if one was raised for the same submission; otherwise check for a half-finished rekey (§7.4a) and re-run it. |
-| `component_degraded` | A background job (embargo sweeper, webhook dispatcher, detections, published counts) has not succeeded for two of its intervals | Read the app log for that component's exception; `/readyz` names it and the error type. |
+| `component_degraded` | A background job (any of `embargo_sweeper`, `webhook_dispatcher`, `notification_digest`, `email_dispatcher`, `published_counts`, `detections`, `triage`, `model_triage`, `email_intake`, `audit_read_summary`) has not succeeded for two of its intervals | Read the app log for that component's exception; `/readyz` names it and the error type. |
 
 **Who acts on a proposed quarantine** is the ISAC's choice, set once in
 `AIVS_DETECTION_QUARANTINE_POLICY`:
@@ -1251,6 +1286,7 @@ subject, the body or a refused message's From:
 | `unknown_sender` | no single registered person has that address |
 | `organisation_inactive` | the person's organisation is suspended, quarantined, pending or offboarded |
 | `not_permitted` | the person is deactivated, an auditor, past their end date, or not at a member organisation |
+| `outside_organisation_domains` | the address is not in one of the organisation's recorded mail domains |
 | `rate_limited` | the organisation's hourly allowance (`AIVS_EMAIL_INTAKE_HOURLY_LIMIT`, 10) is used |
 | `too_large` | over `AIVS_EMAIL_INTAKE_MAX_MESSAGE_BYTES` (10 MB); not fetched |
 
@@ -1383,6 +1419,32 @@ and loses nothing: grants already made stand, and codes keep working under
 either setting. A firm that has left the circle, or been quarantined,
 suspended or offboarded, is neither listed nor accepted, even if someone
 posts its id directly.
+
+### 9.10 Member SSO
+
+Members' people sign in through the ISAC's IdP on the public listener
+(`identity-federation.md` §11; `docker-compose.public.yml`). To turn it on:
+
+1. Register a client for the member tenant at the IdP, with the redirect URI
+   `https://<public listener>/portal/sso/callback`, and require a second factor.
+2. Pass `AIVS_OIDC_MEMBER_ISSUER`, `AIVS_OIDC_MEMBER_CLIENT_ID`,
+   `AIVS_OIDC_MEMBER_CLIENT_SECRET` and `AIVS_OIDC_MEMBER_REDIRECT_URI` (and
+   `AIVS_OIDC_MEMBER_GROUP_CLAIM` if not `groups`) to the app. **No shipped
+   compose file passes them**: add them in a compose override of your own.
+   Until they arrive the SSO routes answer 404, which fails safe.
+3. Bring up the public overlay, then check `python -m aivs_server.config`.
+4. For each member firm, map it to its directory group
+   (`PUT /api/v1/orgs/{id}/directory-group`, membership staff) and record its
+   mail domains (§9.7); a first sign-in is refused without both.
+5. Decide `AIVS_OIDC_MEMBER_JIT_PROVISIONING` (default on: a first sign-in
+   creates an analyst). Off, nobody new is created, and today no other path
+   creates a member firm's person.
+
+What to watch: `portal.sso.login.refused` audit rows and their reasons, and
+the issuer's availability, since discovery and keys are fetched at every
+sign-in. To turn it off, unset the issuer and restart: every SSO session is
+refused on its next request, because each request re-checks that its issuer is
+still the configured one.
 
 ## 10. Things that will bite you
 

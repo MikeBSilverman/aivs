@@ -13,7 +13,16 @@ than a host that cannot read, so the decision is that the server reads content,
 and content at rest is protected by the volume and backup encryption the
 deployment requires (`deployment-topology.md`; `data-inventory.md` lists what
 each table holds). Secrets — TOTP seeds, webhook signing keys — are sealed in
-the application today (`auth/secretbox.py`).
+the application (`auth/secretbox.py`), and so are text documents (Phase I):
+each document has its own key, sealed under the instance key-encryption key,
+and its bodies and comments are sealed under that. This protects a document
+against a reader of the database or a backup; it is not BYOK, because the
+server holds the key-encryption key and opens documents to serve them.
+
+One limit of that scheme: `rewrap_secrets` re-seals each document's key, so a
+new key-encryption key or a new algorithm reaches the key. The bodies and
+comments are append-only, enforced by trigger, so they are never re-sealed;
+they stay under the algorithm they were written with.
 
 What follows is kept as the design for an ISAC that wants, for some content,
 the stronger promise that its host cannot read it: how AIVS would carry
@@ -376,8 +385,9 @@ Secrets at rest came first, because BYOK does not close that hole; that is done
 (`auth/secretbox.py`). If this is built: the format note and unwrap in the reference client, then the sidecar, then
 portal RED decryption, then connectors on demand.
 
-**`packages/aivs-client` needs its own test suite before the sidecar, not
-after.** It has none today, which is how a client that pinned the CA and then
-connected anonymously survived review. A component whose entire job is holding a
+**`packages/aivs-client` needed its own test suite before the sidecar, not
+after.** It now has one (`packages/aivs-client/tests/`); its absence is how a
+client that pinned the CA and then connected anonymously survived review. Keep
+it ahead of any sidecar work. A component whose entire job is holding a
 private key and terminating one TLS connection in order to open another is the
 worst possible place to add untested surface.

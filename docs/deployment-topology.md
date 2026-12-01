@@ -91,7 +91,7 @@ for another.
  │   │     X-Request-Id    → $request_id  (nginx's, never the client's)│  │
  │   │   ── all set unconditionally; a client-supplied value dies here │  │
  │   └────────────────────────────┬────────────────────────────────────┘  │
- │                                │  internal `backend` bridge only       │
+ │                                │  `backend` bridge only (not internal) │
  │   ┌────────────────────────────▼────────────────────────────────────┐  │
  │   │  aivs-server (uvicorn, :8000)  NO PUBLISHED HOST PORT  LAYER 3  │  │
  │   │                                                                 │  │
@@ -106,10 +106,10 @@ for another.
  │                                │                                       │
  │   ┌────────────────────────────▼────────────────────────────────────┐  │
  │   │  PostgreSQL 16+   internal network only, non-superuser app role │  │
- │   │    pgcrypto (gen_random_uuid), append-only triggers             │  │
+ │   │    btree_gist, append-only triggers                             │  │
  │   └─────────────────────────────────────────────────────────────────┘  │
  │                                                                        │
- │   outbound only ──► member-registered HTTPS webhook endpoints          │
+ │   outbound only ──► member webhooks; opt-in: SMTP, IMAPS, model, IdP   │
  └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -545,12 +545,13 @@ in every authorization predicate.
 | Item | Requirement |
 | --- | --- |
 | Host | 4 vCPU, 8 GB RAM, 100 GB SSD is comfortable for hundreds of members and years of content. The workload is not compute-bound. |
-| PostgreSQL | 16 or later, with `pgcrypto` available (`gen_random_uuid()` is a server default on most tables). |
+| PostgreSQL | 16 or later, with the `btree_gist` extension available (the migrations create it, for the membership-interval exclusion constraint). |
 | TLS certificate | A server certificate for the AIVS hostname. `deploy/ca/server-cert.sh` issues one from the AIVS CA; a public CA certificate is also fine, since this authenticates the server to members. |
 | DNS | A hostname resolvable on the overlay. |
-| Storage encryption | **Volume or disk encryption is required.** `stix_objects.raw` holds embargoed content in plaintext at the application layer. |
+| Storage encryption | **Volume or disk encryption is required.** `stix_objects.raw` holds embargoed content in plaintext at the application layer. (Text documents are sealed by the application, under keys the server holds.) |
 | Backup target | Off-host, encrypted, with tested restores. |
-| Outbound HTTPS | For webhook delivery to member endpoints. |
+| Outbound HTTPS | For webhook delivery to member endpoints; and, with `docker-compose.public.yml` and member SSO configured, to the ISAC's member IdP (discovery, JWKS and token redemption at each sign-in). |
+| Outbound SMTP (587) | Only with `docker-compose.digest-email.yml`: the ISAC's relay, for digest email (runbook §9.5). |
 | Outbound IMAPS (993) | Only with `docker-compose.email-intake.yml`: reading the email-to-draft mailbox the ISAC runs (runbook §9.7). |
 | Outbound to a model | Only with `docker-compose.ai.yml` (runbook §9.8): https to the ISAC's own cloud model behind an OpenAI-compatible gateway (`private_endpoint`, up to AMBER+STRICT), or to a model on the ISAC's own hardware (`local`, RED allowed: plain http only at loopback, https with the certificate verified on the ISAC's network, never a public address). Off by default; nothing is sent while it is `none`. |
 | Time sync | NTP. Embargo timing and certificate validity both depend on it; the mTLS validity re-check tolerates ±5 minutes of skew and nothing more. Publication stamps and membership edges come from the database host's clock, which must slew, never step backwards. |
@@ -570,10 +571,13 @@ in every authorization predicate.
   refused, because `docker inspect` and `/proc/<pid>/environ` show it. On
   Kubernetes or Swarm, set the secret mount's mode to `0400` (`defaultMode`,
   `mode`): their defaults are group- or world-readable and are refused.
-  Encrypts operator TOTP seeds and members' webhook signing keys.
+  Encrypts operator TOTP seeds, members' webhook signing keys, and every text
+  document's own key (so, through it, every document body and comment).
   **Back it up separately from the database.** Held together, they are one
-  artefact with no encryption at rest; lost entirely, every operator re-enrols
-  their second factor and every member re-registers their webhook.
+  artefact with no encryption at rest, document bodies included; lost
+  entirely, every operator re-enrols their second factor, every member
+  re-registers their webhook, and **every document's whole history is
+  unreadable**, with no recovery.
 - The **attribution key**, as a file the same way (`AIVS_ATTRIBUTION_KEY_FILE`;
   under compose, `AIVS_ATTRIBUTION_KEY_PATH`) and a different value, which
   startup checks. Base64 of 32 bytes. It keys the owner tags and owner tokens,
@@ -589,7 +593,9 @@ in every authorization predicate.
   application connects as. The shipped stack creates it on first start
   (`deploy/db/init/10-app-role.sh`), and the `migrate` service grants it
   `SELECT, INSERT, UPDATE, DELETE` on ordinary tables and only `INSERT, SELECT`
-  on `audit_log` and `submission_transitions`, on every run
+  on the append-only ones (`audit_log`, `submission_transitions`,
+  `audit_stream_modes`, `attribution.submitters`, `model_reads`,
+  `document_versions`, `document_comments`, `document_reads`), on every run
   (`aivs_server.db.grants`, through `AIVS_APP_DB_ROLE`). It refuses a role that
   could drop the append-only triggers. Outside compose, do the same: create the
   role, migrate as the owner with `AIVS_APP_DB_ROLE` set, connect the app as the
@@ -603,8 +609,9 @@ in every authorization predicate.
   (`AIVS_MEMBER_DB_ROLE`), which refuses a member login that is, or can act
   as, the staff role: one `SET ROLE` would undo the split. Outside `dev` the
   application refuses to start without it (`AIVS_MEMBER_DATABASE_URL`), or
-  with one naming the staff login. Its grants equal the staff login's until
-  Phase P slice 3c narrows them to what the member path needs.
+  with one naming the staff login. Its grants are narrowed to what the member
+  path needs (`db/grants.py`, `MEMBER_GRANTS`): no access to the `attribution`
+  schema at all, and no writes a member path has no business making.
 
 ### People and process
 
@@ -647,6 +654,18 @@ throws away most of its value.
 Under compose, these are set in `docker-compose.yml` from `deploy/.env`, and
 the database URLs are built from `AIVS_DB_APP_USER` and `AIVS_DB_APP_PASSWORD`,
 and from `AIVS_DB_MEMBER_USER` and `AIVS_DB_MEMBER_PASSWORD`.
+
+**The app's environment under compose is a fixed list.** `deploy/.env` is read
+by compose for substitution, not handed to the container: a setting reaches the
+app only if `docker-compose.yml` or an overlay names it in the app's
+`environment:`. The base file passes the settings above plus
+`AIVS_DETECTION_QUARANTINE_POLICY` and `AIVS_DOCUMENT_RECIPIENT_LOOKUP`; each
+overlay passes its own (runbook §7.4, §9.5, §9.7, §9.8). Any other setting —
+the tunables in `config.py`, the member SSO settings
+(`identity-federation.md` §9), `AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED`,
+`AIVS_AUTOMATION_WEBHOOKS_ENABLED`, `AIVS_SSVC_MISSION_IMPACT` — needs a compose
+override file of the deployment's own that adds it to the app's
+`environment:`. Set only in `deploy/.env`, it is silently ignored.
 Verify before cutting traffic over, in the app container, which is where the
 configuration is:
 
@@ -655,9 +674,9 @@ docker compose --env-file deploy/.env exec app python -m aivs_server.config
 # configuration OK for environment=production
 ```
 
-`extra="forbid"` means a typo'd `AIVS_*` variable prevents startup rather than
-being silently ignored. That is intentional: typos in security configuration are
-otherwise silent failures.
+A typo'd `AIVS_*` variable is **not** refused: the settings read only the names
+they know, so a misspelt setting is ignored and its default applies. Read the
+printed summary after every change to be sure what took effect.
 
 ---
 
@@ -711,8 +730,8 @@ initial circles.
 
 Detail is in the runbook; the topology-level constraint is this:
 
-**The audit log and submission transitions are append-only, so a restore that
-loses rows is not merely data loss — it is a break in the evidentiary chain.**
+**The audit log, submission transitions and the other append-only tables (§4)
+are append-only, so a restore that loses rows is not merely data loss — it is a break in the evidentiary chain.**
 There is no way to reconstruct them, because nothing else records the same facts.
 Continuous archiving (WAL shipping / PITR) rather than nightly dumps alone, and a
 restore test on a schedule you actually keep.

@@ -46,11 +46,14 @@ NETWORK_INDICATOR_LIFETIME: Final[dt.timedelta] = dt.timedelta(days=90)
 #: keeps them in a review cycle without forcing reissue for every campaign.
 MAX_INDICATOR_LIFETIME: Final[dt.timedelta] = dt.timedelta(days=730)
 
-#: STIX observable types that name a network address in a STIX pattern.
-#: ``network-traffic`` names one through ``src_ref.value`` and ``dst_ref.value``,
-#: and was missing: such an indicator got the two-year limit (T17).
+#: STIX observable types that name a network address in a STIX pattern, in
+#: any comparison, not only the first in its brackets: anchored on ``[``, the
+#: check missed ``[file:name = 'a' OR ipv4-addr:value = ...]`` and gave it two
+#: years (T1's review). ``network-traffic`` names one through ``src_ref`` and
+#: ``dst_ref``. A false hit (the token inside a quoted value) costs the shorter
+#: limit, which is the safe direction.
 _NETWORK_OBSERVABLE: Final[re.Pattern[str]] = re.compile(
-    r"\[\s*(ipv4-addr|ipv6-addr|domain-name|url|network-traffic)\s*:"
+    r"(?<![\w-])(ipv4-addr|ipv6-addr|domain-name|url|network-traffic)\s*:"
 )
 
 #: STIX 2.1's cyber-observable types (section 6). Refused as top-level objects:

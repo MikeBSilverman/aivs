@@ -260,8 +260,10 @@ def test_an_indicator_without_an_expiry_is_refused():
     [
         "[ipv4-addr:value = '198.51.100.7']",
         "[network-traffic:dst_ref.value = '198.51.100.7']",
+        "[file:hashes.MD5 = 'x' AND ipv4-addr:value = '198.51.100.7']",
+        "[file:name = 'a' OR domain-name:value = 'example.net']",
     ],
-    ids=["address", "traffic-to-an-address"],
+    ids=["address", "traffic-to-an-address", "address-second-with-and", "domain-second-with-or"],
 )
 def test_an_address_indicator_expires_within_ninety_days(address):
     validate_stix_object(indicator(pattern=address, lifetime=NETWORK_INDICATOR_LIFETIME))

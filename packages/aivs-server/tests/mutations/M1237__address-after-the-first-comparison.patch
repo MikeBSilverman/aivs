@@ -1,0 +1,18 @@
+Mutation M1237: an address in a later comparison gets the two-year limit
+Re-applies: _NETWORK_OBSERVABLE anchored on '[' (bd53442, before T1's review)
+
+Expect red: packages/aivs-schemas/tests/test_extension_2_0.py::test_an_address_indicator_expires_within_ninety_days[address-second-with-and]
+Expect red: packages/aivs-schemas/tests/test_extension_2_0.py::test_an_address_indicator_expires_within_ninety_days[domain-second-with-or]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
+@@ -53,7 +53,7 @@
+ #: ``dst_ref``. A false hit (the token inside a quoted value) costs the shorter
+ #: limit, which is the safe direction.
+ _NETWORK_OBSERVABLE: Final[re.Pattern[str]] = re.compile(
+-    r"(?<![\w-])(ipv4-addr|ipv6-addr|domain-name|url|network-traffic)\s*:"
++    r"\[\s*(ipv4-addr|ipv6-addr|domain-name|url|network-traffic)\s*:"
+ )
+ 
+ #: STIX 2.1's cyber-observable types (section 6). Refused as top-level objects:

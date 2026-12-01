@@ -218,6 +218,13 @@ async def test_every_operational_row_of_the_member_is_deleted(client, session, h
 @pytest.mark.requirement("SF-72")
 async def test_its_people_are_pseudonymised_and_their_ids_kept(client, session, holdings):
     operator_id = holdings.member.operator.id
+    # Linked through the member IdP, so the subject is there to be scrubbed:
+    # an assertion of absence on a column that started empty proves nothing.
+    linked = await session.get(models.Operator, operator_id)
+    assert linked is not None
+    linked.federated_issuer = "https://idp.member-tenant.test"
+    linked.federated_subject = "subject-naming-a-person"
+    await session.commit()
 
     await offboard(client, holdings)
 
@@ -229,6 +236,7 @@ async def test_its_people_are_pseudonymised_and_their_ids_kept(client, session, 
     assert operator.totp_secret_encrypted is None
     assert operator.password_hash == "!offboarded", "no Argon2 hash parses as this"
     assert operator.totp_enrolled_at is None
+    assert (operator.federated_issuer, operator.federated_subject) == (None, None)
     assert operator.is_active is False
     assert org.contact_email is None
     assert org.name == holdings.member.org.name, "evidence names who it is about"

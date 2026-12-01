@@ -1,0 +1,17 @@
+Mutation M1233: an offboarded person keeps the IdP subject that names them
+Re-applies: _pseudonymise_operators before T17's finding, scrubbing email and name but not the federated identity
+
+Expect red: packages/aivs-server/tests/unit/test_offboarding.py::test_its_people_are_pseudonymised_and_their_ids_kept
+
+diff --git a/packages/aivs-server/src/aivs_server/services/offboarding.py b/packages/aivs-server/src/aivs_server/services/offboarding.py
+--- a/packages/aivs-server/src/aivs_server/services/offboarding.py
++++ b/packages/aivs-server/src/aivs_server/services/offboarding.py
+@@ -91,8 +91,6 @@
+         # The IdP subject names the person at the ISAC's identity provider as
+         # surely as the email did; left in place it re-identified every
+         # pseudonymised row to anyone who can query the IdP (T17).
+-        operator.federated_issuer = None
+-        operator.federated_subject = None
+         operator.is_active = False
+         count += 1
+     return count

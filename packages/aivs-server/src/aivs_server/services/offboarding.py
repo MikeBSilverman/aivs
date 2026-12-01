@@ -88,6 +88,11 @@ async def _pseudonymise_operators(session: AsyncSession, org_id: uuid.UUID) -> i
         operator.password_hash = _UNUSABLE_HASH
         operator.totp_secret_encrypted = None
         operator.totp_enrolled_at = None
+        # The IdP subject names the person at the ISAC's identity provider as
+        # surely as the email did; left in place it re-identified every
+        # pseudonymised row to anyone who can query the IdP (T17).
+        operator.federated_issuer = None
+        operator.federated_subject = None
         operator.is_active = False
         count += 1
     return count

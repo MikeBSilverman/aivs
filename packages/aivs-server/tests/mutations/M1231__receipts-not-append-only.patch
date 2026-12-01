@@ -1,0 +1,23 @@
+Mutation M1231: receipts can be rewritten after the fact
+Re-applies: the schema before T17's finding, with acknowledgments carrying no deny trigger
+
+Expect red: packages/aivs-server/tests/migrations/test_migrated_schema.py::test_append_only_tables_refuse_to_change_and_still_accept_inserts[update-acknowledgments]
+Expect red: packages/aivs-server/tests/migrations/test_migrated_schema.py::test_append_only_tables_refuse_to_change_and_still_accept_inserts[delete-acknowledgments]
+Expect red: packages/aivs-server/tests/migrations/test_migrated_schema.py::test_append_only_tables_refuse_to_change_and_still_accept_inserts[truncate-acknowledgments]
+
+diff --git a/packages/aivs-server/alembic/versions/20261201_1800_24fbdc0f19a9_receipts_append_only.py b/packages/aivs-server/alembic/versions/20261201_1800_24fbdc0f19a9_receipts_append_only.py
+--- a/packages/aivs-server/alembic/versions/20261201_1800_24fbdc0f19a9_receipts_append_only.py
++++ b/packages/aivs-server/alembic/versions/20261201_1800_24fbdc0f19a9_receipts_append_only.py
+@@ -29,12 +29,6 @@
+ 
+ 
+ def upgrade() -> None:
+-    for operation in ("update", "delete", "truncate"):
+-        op.execute(
+-            f'CREATE TRIGGER "acknowledgments_deny_{operation}" '
+-            f"BEFORE {operation.upper()} ON acknowledgments "
+-            "FOR EACH STATEMENT EXECUTE FUNCTION aivs_deny_mutation();"
+-        )
+     op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON acknowledgments FROM PUBLIC;")
+ 
+ 

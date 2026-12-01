@@ -166,6 +166,8 @@ _SEED_STATEMENTS = (
     "INSERT INTO model_reads (triage_id, submission_id, provider, model_id, prompt_template, "
     "content_tlp, outcome, findings) SELECT id, :submission, 'local', 'seed', 'seed', 'amber', "
     "'no_findings', '[]' FROM submission_triage WHERE submission_id = :submission",
+    "INSERT INTO acknowledgments (org_id, submission_id, ack_type, via) "
+    "VALUES (:org, :submission, 'retrieved', 'taxii')",
 )
 
 
@@ -207,6 +209,8 @@ _APPEND_ONLY = {
     "document_versions": "id",
     "document_comments": "id",
     "document_reads": "id",
+    # Receipts: the record a member's regulator is shown (T17).
+    "acknowledgments": "id",
 }
 
 

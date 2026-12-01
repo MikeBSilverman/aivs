@@ -492,6 +492,7 @@ _APPEND_ONLY_TABLES: Final[tuple[str, ...]] = (
     "document_versions",
     "document_comments",
     "document_reads",
+    "acknowledgments",
     "attribution.submitters",
 )
 

@@ -441,10 +441,10 @@ Migration `c185fd428721` first put a `BEFORE UPDATE / DELETE / TRUNCATE` trigger
 (`aivs_deny_mutation`) on `audit_log` and `submission_transitions` that raises
 `insufficient_privilege`; later migrations added it to `audit_stream_modes`,
 `attribution.submitters`, `model_reads`, `document_versions`,
-`document_comments` and `document_reads`. After every upgrade `db/grants.py`
-grants the application's logins only `INSERT` and `SELECT` on those tables.
-Receipts (`acknowledgments`) are not among them: they are deduplicated per day
-and channel, so they are written and kept, but not trigger-protected.
+`document_comments`, `document_reads` and, since `24fbdc0f19a9`, receipts
+(`acknowledgments`), which had been left out while the staff login held UPDATE
+and DELETE on them. After every upgrade `db/grants.py` grants the
+application's logins only `INSERT` and `SELECT` on those tables.
 The triggers are `FOR EACH STATEMENT`, not `FOR EACH ROW`, so a probing
 `DELETE FROM audit_log WHERE id = 1` fails identically whether or not that row
 exists — the attempt is an error, never a silent no-op.

@@ -595,7 +595,7 @@ in every authorization predicate.
   `SELECT, INSERT, UPDATE, DELETE` on ordinary tables and only `INSERT, SELECT`
   on the append-only ones (`audit_log`, `submission_transitions`,
   `audit_stream_modes`, `attribution.submitters`, `model_reads`,
-  `document_versions`, `document_comments`, `document_reads`), on every run
+  `document_versions`, `document_comments`, `document_reads`, `acknowledgments`), on every run
   (`aivs_server.db.grants`, through `AIVS_APP_DB_ROLE`). It refuses a role that
   could drop the append-only triggers. Outside compose, do the same: create the
   role, migrate as the owner with `AIVS_APP_DB_ROLE` set, connect the app as the

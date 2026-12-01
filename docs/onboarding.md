@@ -27,10 +27,22 @@ for the membership agreement, which is the actual long pole.
  5. ISAC activates you            → status: active
  6. ISAC adds you to circles      → your collections appear
  7. You configure a TAXII client and poll
- 8. Optional: webhooks, submitting, acknowledgments
+ 8. Optional: webhooks, submitting, acknowledgments, documents
 ```
 
 Steps 2, 4, 5, and 6 are ISAC-side. Everything else is yours.
+
+**People can sign in without a certificate**, if the ISAC runs member SSO
+(`identity-federation.md` §11). Your people then sign in through the ISAC's
+identity provider with a second factor, on the ISAC's public listener, and
+read at most `TLP:AMBER+STRICT`, never anything that was under embargo. For
+that, ISAC membership staff map your firm to its directory group, and record
+your firm's mail domains; a person's first sign-in creates their portal
+account as an analyst, unless the ISAC has turned that off. Without SSO there is,
+today, no way to create a portal account for a member firm's person:
+`bootstrap_operator` creates only the ISAC's own staff, and member operator
+management is planned (threat model R21). Machines, and anything RED,
+always use certificates.
 
 ---
 
@@ -56,7 +68,7 @@ rotate or revoke one without an outage everywhere else. A typical firm has three
 | --- | --- |
 | `taxii-prod` | The TIP or SIEM connector that polls |
 | `submit-batch` | Whatever posts your own findings, if you submit |
-| `soc-analyst` | Portal access for your analysts |
+| `soc-analyst` | Portal access for your analysts over the certificate-bound path, once member portal accounts exist (above); people who sign in by SSO need none |
 
 Multiple concurrent active certificates per organization are normal and
 supported.
@@ -73,8 +85,11 @@ email, ticket, or chat.
 
 ```console
 $ pip install aivs-client
-$ aivs enroll --org meridian-global
+$ aivs enroll meridian-global
 ```
+
+The slug is the argument; `--org` optionally sets the organisation name in the
+CSR, and `--out` where the key and CSR are written.
 
 `aivs enroll` generates the key locally and writes a CSR. Only the CSR is sent to
 the ISAC.
@@ -323,8 +338,12 @@ firm silently misses exactly the warnings that were held back as most sensitive.
 ### With the CLI instead
 
 ```console
-$ aivs poll --collection section9 --since auto
+$ aivs poll <collection-id>
 ```
+
+The collection is an id (or `all`, the default). Without `--since` it resumes
+from its saved cursor; `--since <timestamp>` starts from a given point, and
+`--full` ignores the cursor.
 
 `aivs poll` keeps its own cursor per collection and writes newline-delimited STIX
 to stdout, so piping into a TIP or SIEM ingest is a one-liner and re-running it
@@ -408,19 +427,27 @@ $ curl --cert ... --key ... -X POST \
     https://aivs.example.org/api/v1/webhooks \
     -H 'Content-Type: application/json' \
     -d '{"url": "https://soc.meridian.example/hooks/aivs",
-         "events": ["submission.distributed", "embargo.released"]}'
+         "events": ["submission.visible"]}'
 ```
+
+One event exists, `submission.visible`: content became readable by your
+organisation, whether at distribution or at an embargo's release. An empty
+`events` list means all events. **The server does not check event names**, so a
+misspelt one registers a webhook that never fires; copy the name exactly.
 
 Constraints and expectations:
 
+- **Who may register**: your machine certificate (a collector registering its
+  own endpoint) or a signed-in org admin, not an analyst.
 - **HTTPS only** — enforced by a database check constraint, not just validation.
 - The HMAC secret is returned **once, at creation**. Store it immediately; it
   cannot be retrieved again.
 - **Verify the signature on every delivery.** An unverified webhook is an
   unauthenticated POST from the internet, and treating it as a trigger for
   privileged action is a vulnerability you have added to your own estate.
-- Notifications carry **metadata and identifiers only, never embargoed content**.
-  Fetch the content over TAXII.
+- Notifications carry **identifiers only, and below `TLP:RED` the affected
+  product names** so your ticketing can route them; never a title, marking,
+  summary or content. Fetch the content over TAXII.
 - Delivery is retried up to 5 times with a 5-second timeout. Repeated failures
   increment a counter and the webhook may be disabled.
 - **Webhooks are a convenience, not the channel of record.** Keep polling. The
@@ -449,12 +476,19 @@ party's software. No `discovery_scope` you can file covers it. This is not
 squeamishness — distributing someone else's unpatched vulnerability without their
 consent creates coordinated-disclosure and tortious-interference exposure for
 you and for the ISAC. If you have found something in a vendor's product, that is
-a coordinated disclosure to the vendor, and today AIVS is not the channel for it.
-A planned change will let the ISAC carry a coordinated disclosure with the vendor
-recorded as a party to the case, and let members contribute detections and
-workarounds for vulnerabilities once they are public, whoever's software they are
-in. Neither is built; until they are, the three scopes above are all the server
-accepts.
+a coordinated disclosure to the vendor first.
+
+Two further scopes cover other parties' software, and the server decides each
+against the ISAC's own record of the target, never against what your bundle
+says:
+
+| `discovery_scope` | When it is accepted |
+| --- | --- |
+| `disclosed_third_party` | The vulnerability is public in the ISAC's record: contribute a detection, workaround or sighting, whoever's software it is in. |
+| `coordinated_disclosure` | Before disclosure, only when the vendor is a party to the case (placed in the case's circle by an ISAC editor and agreeing on the record) or a GOLD EAGLE/VINCE case id is attached. |
+
+A target you cannot see, or one these rules refuse, gets the same answer as one
+that does not exist.
 
 Your `discovery_scope` selection is an **attestation**. The ISAC reviews it, but
 it cannot verify it, and the membership agreement makes a false attestation a
@@ -470,8 +504,22 @@ ISAC: reviews scope, content, TLP  → state: validated
 ISAC: distributes to circles       → state: distributed
 ```
 
-**You never distribute your own content.** The ISAC's review is a structural part
-of the workflow, not a courtesy. Expect a delay measured in hours to days, and
+While it is a draft you may amend it (`PATCH /api/v1/submissions/{id}`). Each
+amendment names the `version` it was made from; if someone else amended it in
+between, yours is refused with **409** and you re-read and retry. The first
+pass reads every submit within seconds and may send it back as `returned`, with
+field-level notes on what to change; fix it and submit again.
+
+If the ISAC has opened a circle's TAXII inbox, your TIP may also contribute by
+POSTing objects to that collection (`taxii-mapping.md` §2). Each POST becomes
+one anonymous submission for review, filed as `disclosed_third_party`; your own
+pre-CVE findings still go through the API, which asks for a scope.
+
+**You never distribute pre-CVE content, or anything RED.** The ISAC's review is
+a structural part of the workflow, not a courtesy. The exceptions are small by
+design: a one-click response on an already-public object, and notes, opinions,
+sightings and RFIs in a circle the ISAC has set to post-moderation, publish on
+submit, and an editor may revoke them afterwards. Expect a delay measured in hours to days, and
 tell the ISAC if something is genuinely urgent — that is a conversation, not a
 flag.
 
@@ -484,7 +532,7 @@ Choose at submission time:
 | Embargo policy | `timer` (requires a release time), `coordinated`, or `manual`. |
 
 ```console
-$ aivs submit finding.json
+$ aivs submit finding.json --title "Auth bypass in Meridian Gateway" --scope own_product
 ```
 
 Validate locally first — `aivs-schemas` is the same package the server uses, so
@@ -516,8 +564,27 @@ $ aivs ack 0f9c1e2a-... --type actioned --note "Patched in change CHG-44821"
 Worth doing. `acknowledged` and `actioned` are what turn "the feed delivered it"
 into "we responded to it" — which is the question your regulator will ask, and
 the ISAC's receipts are the answer that exists whether or not you contributed to
-it. Automatic `retrieved` receipts are deduplicated to one per submission per day,
-so polling frequently does not distort the record.
+it. Automatic `retrieved` receipts are deduplicated to one per submission per day
+per channel (TAXII, API, portal), so polling frequently does not distort the
+record.
+
+---
+
+### Text documents and proposals
+
+Advisories and RFI responses can be written in the portal as text documents,
+shared by grant with named firms or people, view or edit, with an expiry. You
+can name only firms you share an active circle with. A firm is found by its
+**sharing code**: your org admin generates it (it is shown once; rotating it
+retires the old one) and hands it to the firms you want to be able to share
+with you. Some ISACs offer a picker instead. A finished document is filed as a
+report through the ordinary review.
+
+If an object you received has the wrong fixed versions or remediation, you can
+**propose** values for it (`POST /api/v1/proposals`). Only the object's owner
+sees your proposal (besides the ISAC's reviewers) and only the owner decides;
+if it accepts, it files its own new version. You are anonymous unless you ask
+for credit.
 
 ---
 

@@ -1,8 +1,12 @@
 # AIVS authorization model
 
-Every "may this caller do that" question in AIVS is answered in one module:
-`packages/aivs-server/src/aivs_server/auth/policy.py`. This document describes
-what that module decides and why it is shaped the way it is.
+Every "may this caller do that" question in AIVS is answered in one module,
+`packages/aivs-server/src/aivs_server/auth/policy.py`, with two exceptions
+whose answer depends on rows: who may read or edit a text document is decided
+by its grants in `services/documents.py`, and who may read or decide a proposal
+by the target's owner token in `services/proposals.py` (§7a). Both start from
+`policy.is_active` and the caller's TLP ceiling. This document describes what
+is decided and why it is shaped the way it is.
 
 ---
 
@@ -18,14 +22,16 @@ Organization ──< CircleMembership >── Circle ──1..n──> TaxiiColl
 ```
 
 **Organization** — a member firm, or the hosting ISAC itself. Carries an
-`org_type` and a `status` (`pending`, `active`, `suspended`, `quarantined`).
+`org_type` and a `status` (`pending`, `active`, `suspended`, `quarantined`, or
+`offboarded`, which is terminal).
 The `admin` org is the tenant operator, not a sharing participant, and there is
 exactly one. Members are `gsib`, `section9` or `crit_infra`, which are the only
 types a membership *rule* can admit. `vendor` and `government` may be added to a
 circle by name only. `researcher` and `automation` read no circle: no path can
 make them a circle member (`CIRCLE_ELIGIBLE_ORG_TYPES`,
-`unit/test_contributor_types.py`). They contribute.
-The one read either has is the automation organisation's machine certificate
+`unit/test_contributor_types.py`). They contribute, read their own filings, and
+a researcher's people may write and read their own documents (§7a).
+The one circle-independent read of content either has is the automation organisation's machine certificate
 reading the ISAC's own vulnerability records at
 `/api/v1/isac-records/vulnerabilities` (`can_read_isac_records`), which the KEV
 enrichment script builds its versions from: the newest released version of
@@ -47,8 +53,10 @@ members put in their TAXII client configuration, so it is stable for the life of
 the deployment. `can_read` defaults true, `can_write` defaults **false**.
 
 Note the shape precisely: authorization attaches to the **circle**, and the
-collection inherits it. There is no per-collection ACL. A collection is readable
-because its circle is readable.
+collection inherits it. A collection is readable because its circle is
+readable; `can_read` false, or an inactive collection or circle, takes it away
+from everyone. `can_write` is the circle's TAXII inbox switch, and a POST also
+needs `can_submit_to_circle` for the caller.
 
 ---
 
@@ -62,10 +70,11 @@ exactly one module to enumerate.
 | Field | Meaning |
 | --- | --- |
 | `org_id`, `org_slug`, `org_type`, `org_status` | The organization the caller acts as. |
-| `auth_method` | `mtls` (machine) or `portal_session` (human). |
-| `circles` | `Mapping[circle_id, CircleRole]` — frozen into a `MappingProxyType` in `__post_init__` so a handler cannot grant itself a circle by mutating what it was handed. Empty is normal: a newly enrolled org belongs to no circle and must therefore see nothing. |
-| `cert_fingerprint` | Present for mTLS callers, **and** for portal sessions, which are bound to the certificate that established the network path. |
-| `operator_id`, `operator_role` | Present only for portal sessions. |
+| `auth_method` | `mtls` (machine), `portal_session` (staff or member person on the certificate-bound path), `sso_session` (member person through the ISAC's IdP) or `email` (a member's person, known by email intake). |
+| `circles` | `Mapping[circle_id, CircleGrant]` — a role and the membership intervals — frozen into a `MappingProxyType` in `__post_init__` so a handler cannot grant itself a circle by mutating what it was handed. Empty is normal: a newly enrolled org belongs to no circle and must therefore see nothing. |
+| `cert_fingerprint` | Present for mTLS callers, **and** for portal sessions, which are bound to the certificate that established the network path. `None` for SSO and email. |
+| `operator_id`, `operator_roles` | Present for a person: portal, SSO and email callers. |
+| `role_expires_at` | When the person's access ends, for a role held until a date (the auditor). |
 | `request_id`, `source_ip` | Audit correlation. |
 
 Two derived properties feed the audit log: `actor_type` is `operator` when
@@ -90,6 +99,7 @@ Every role is interpreted in `auth.policy` and nowhere else.
 | `isac_editor` | the hosting ISAC | The editorial verbs: validate, distribute, release or extend an embargo; create circles. Also sees what an `isac_analyst` sees. |
 | `isac_membership` | the hosting ISAC | Enrol, activate and suspend organizations; circle rosters; register and revoke any organization's certificates; list organizations. **Never reads a submission.** |
 | `system_admin` | the hosting ISAC | Runs the instance: operators and settings. **Holds no editorial verb** — it used to hold all of them. |
+| `auditor` | the ISAC or a member firm | Reads the audit trail and receipts as a stream (`can_read_audit`; instance-wide at the ISAC, own organisation at a member). Held alone, until `role_expires_at`; `is_active` refuses it everywhere else, so it reads no content. |
 
 No ISAC role implies another.
 
@@ -158,24 +168,19 @@ access. There is no branch that ends in a permissive fallthrough — including t
 `match` statement in `can_transition_submission`, whose exhaustive `case _`
 returns `False`.
 
-The visibility clause carries the same property into SQL. When a caller has no
-readable circles, `distribution_visibility_clause` returns `or_(False)` — a
-literal false — rather than emitting `IN ()`, which some dialects treat
-inconsistently and which reads ambiguously in a query log:
-
-```python
-circle_ids = readable_circle_ids(ctx)
-if not circle_ids:
-    return or_(False)
-```
+The visibility clause carries the same property into SQL.
+`visible_content_clause` is built from the caller's circle grants, one term per
+circle, and with no grants it is a literal false rather than `IN ()`;
+`distribution_visibility_clause` returns `false()` outright for an inactive
+caller.
 
 The failure mode of an empty set is "match no rows", never "match all rows", and
 that is asserted in tests.
 
 ### Suspended and pending organizations get nothing
 
-`is_active(ctx)` — `ctx.org_status is OrgStatus.ACTIVE` — is the first thing
-every other predicate does. A `pending` org has enrolled but not been activated;
+`is_active(ctx)` — `ctx.org_status is OrgStatus.ACTIVE`, and the caller is not
+an auditor — is the first thing every other predicate does. A `pending` org has enrolled but not been activated;
 a `suspended` org has been switched off. Neither may read or write anything.
 
 Revoking an organization's participation is therefore a single field update that
@@ -209,10 +214,12 @@ willing to share at all — would have no answer a member could verify. AIVS tra
 some operational convenience for a membership list that means what it says.
 
 The distinction is real but narrow, and worth stating so nobody mistakes it for
-more than it is: a system administrator **can** see a submission's workflow
-record and its receipts through the native API. What they cannot do is receive
-its distributed content through a TAXII collection without a membership row
-saying so.
+more than it is. ISAC reviewers (`isac_analyst`, `isac_editor`) see every
+submission's workflow record and its receipts, and read every distributed
+object through the ISAC's own surfaces (`services/visible.py`: the vulnerability
+page, search, exports, readiness). What no one at the ISAC can do is receive a
+circle's content through its TAXII collection without a membership row saying
+so. A `system_admin` sees neither the records nor the receipts.
 
 ---
 
@@ -251,12 +258,21 @@ caller's org belongs to, at the role shown.
 | Reconnect a quarantined org | N | N | N | N | `isac_membership`, `isac_editor` | N |
 | Offboard an org; set or lift a legal hold | N | N | N | N | `isac_membership` | N |
 | Register / revoke a certificate | N | N | own org | N² | `isac_membership` (any org) | N |
-| Create operators | N | N | N | N | N (the host's `bootstrap_operator` command only) | N |
+| Create operators | N | N | N | N | N (the host's `bootstrap_operator` command; and member SSO creates an `analyst` on first sign-in when just-in-time provisioning is on) | N |
+| Record a firm's mail domains; map it to a directory group | N | N | N | N | `isac_membership` | N |
 | **Embargoes** |
 | Set an embargo (a release time, at distribution) | N | N | N | N | `isac_editor` | N |
 | Lift or extend an embargo | N | N | N | N | `isac_editor` | N |
 | **Acknowledgments** |
 | Record `acknowledged` / `actioned` [^ack] | N | own org | own org | own org | N | N |
+| **Documents, proposals, search** (rules in §7a) |
+| Write a document, its versions and comments | N | a person: own, or by an `edit` grant | as analyst | N (reads what is granted to its org) | as analyst, own | N |
+| Grant or revoke on a document | N | owner firm, with `edit` | as analyst | N | as analyst, own | N |
+| Rotate the firm's sharing code | N | N | own org | N | N | N |
+| File a proposal on a received object | N | Y | Y | Y | Y | N |
+| Read a proposal | N | proposer, or the target's owner | as analyst | as analyst | proposer, owner, reviewers | N |
+| Accept or decline a proposal | N | the target's owner | the target's owner | the target's owner | `isac_editor`, for ISAC-owned targets | N |
+| Search | N | what it may read | what it may read | what it may read | what it may read | what it may read |
 | **Audit log** |
 | Read the audit log and receipts | N | N | N | N | `auditor` only³ | N |
 | Choose what the audit stream serves of its own reading (`full` / `condensed`) | N | N | N | N | `system_admin` | N |
@@ -320,7 +336,7 @@ rotation against the native API with the outgoing certificate.
 | `can_administer_circle(ctx, cid)` | May they change membership? | `is_isac_membership(ctx)`. |
 | `readable_circle_ids(ctx)` | Which circles may they read? | `ctx.circle_ids`, or the empty set if inactive. |
 | `writable_circle_ids(ctx)` | Which may they contribute to? | Circles where the role is contributor or circle admin. |
-| `can_view_submission(ctx, s)` | May they see the workflow record? | Active **and** (`can_review_submissions`, or `s.submitter_org_id == ctx.org_id`). For an anonymous submission the record omits the submitter for everyone but the submitter. |
+| `can_view_submission(ctx, s, owner_is_caller=…)` | May they see the workflow record? | Active, within the caller's ceiling (`submission_within_ceiling`), **and** (`can_review_submissions`, or `owner_is_caller`, which the caller derives from the keyed owner tag, never from `attribution`). For an anonymous submission the record omits the submitter for everyone but the submitter. |
 | `can_reveal_submitter(ctx)` | May they name an anonymous submitter? | `is_isac_editor(ctx)`. Requires a reason; audited as `anonymity.reveal` with the reason and without the identity. |
 | `can_view_submission_receipts(ctx)` | May they see, firm by firm, who retrieved it? | Active **and** `can_review_submissions`. Not the submitter: each receipt is the receiving member's record, which one member never produces to another (sharing agreement §9). The submitter reads k-suppressed telemetry instead; with the named rows as well, that suppression was decorative. |
 | `can_transition_submission(ctx, s, target)` | May they make this move? | The move must be legal in `SUBMISSION_TRANSITIONS` **and** the caller must hold the right to that specific target. |
@@ -333,9 +349,21 @@ rotation against the native API with the outgoing certificate.
 | `can_read_isac_records(ctx)` | May they read the ISAC's own records outside any circle? | The automation organisation's machine certificate only. |
 | `distribution_visibility_clause(ctx, now)` | Which rows may they read? | The SQL predicate below. |
 
-`require(allowed, reason)` raises `PolicyDenied(reason)` — letting a router read
+Further predicates, by area (each is one rule in `policy.py`, read it there):
+the ceiling (`tlp_ceiling`, `tlp_ceiling_clause`, `within_tlp_ceiling`,
+`submission_within_ceiling`); submitting (`holds_submitter_rights`,
+`files_through_an_editor`, `can_acknowledge_own_submission`,
+`can_draft_by_email`, `can_change_embargo`); review (`can_assign_submission`,
+`can_set_priority`, `can_validate_in_bulk`); members (`can_write_documents`,
+`can_hold_evidence_pack`, `can_read_own_lead_time`, `can_manage_own_webhooks`,
+`can_register_webhook`); the ISAC (`can_record_mail_domains`,
+`can_map_directory_group`, `can_view_instance_status`,
+`can_pause_distribution`, `can_resume_distribution`); audit (`can_read_audit`,
+`audit_scope`).
+
+`require(allowed, reason)` raises `PolicyDeniedError(reason)` — letting a router read
 as `require(can_read_circle(ctx, cid), "circle_read")` rather than growing its
-own if/raise ladder. `PolicyDenied.reason` is a short stable token written to the
+own if/raise ladder. `PolicyDeniedError.reason` is a short stable token written to the
 audit log and **never returned to the caller**: an under-privileged client learns
 only that it was denied, never which rule it tripped.
 
@@ -343,21 +371,21 @@ only that it was denied, never which rule it tripped.
 
 ## 7. The read path
 
-`distribution_visibility_clause` is the read-side enforcement point for TAXII and
-the authoritative embargo gate. Three conditions, all required:
+`visible_content_clause` is the read-side enforcement point and the
+authoritative embargo gate; `distribution_visibility_clause` wraps it with the
+caller's TLP ceiling. Five conditions, all required:
 
-```python
-and_(
-    Distribution.circle_id.in_(circle_ids),  # 1. a circle the caller belongs to
-    Distribution.date_added <= now,  # 2. its visibility instant has arrived
-    Submission.state.in_(tuple(VISIBLE_SUBMISSION_STATES)),  # 3. distributed or superseded
-)
-```
+1. the row's circle is one the caller holds;
+2. its `date_added` falls within one of the caller's membership intervals in
+   that circle (joining grants participation, not the archive);
+3. `date_added <= now`: its visibility instant has arrived;
+4. the submission is `distributed` or `superseded`;
+5. distribution is not paused instance-wide.
 
-Callers **must join `Submission`** for condition 3 to resolve.
+Callers **must join `Submission`** for condition 4 to resolve.
 
-Condition 2 is what makes embargo enforcement safe without a running scheduler:
-an unreleased object simply has a future `date_added`. The APScheduler sweeper
+Condition 3 is what makes embargo enforcement safe without a running scheduler:
+an unreleased object simply has a future `date_added`. The sweeper
 that flips `embargoes.status` is a convenience for notification and operator
 visibility, not the gate. See [`architecture.md`](architecture.md) §6 for why
 `distributions` is materialised rather than computed.
@@ -365,6 +393,37 @@ visibility, not the gate. See [`architecture.md`](architecture.md) §6 for why
 `VISIBLE_SUBMISSION_STATES` is `{distributed, superseded}`. Superseded content
 stays readable: members who pulled it need its history, and removing it would
 silently break their `added_after` polling.
+
+---
+
+## 7a. Documents and proposals
+
+**Documents** are shared by grant, not by circle; no resource has both.
+
+- A grant names an organisation or a person, with `view` or `edit`, and an
+  optional `expires_at`. Rights are decided per read, at `now`: an open grant
+  (not revoked, not expired) to the caller's organisation, or to the caller as
+  a person. The author holds `edit`. A document above the caller's TLP
+  ceiling does not exist for it.
+- Only people in the owner firm with `edit` grant, list grants or revoke; a
+  grantee cannot pass a document on. A certificate alone reads what is granted
+  to its organisation and writes nothing (`can_write_documents`).
+- Who may be named (SF-2): the owner firm, its own active people, and firms of
+  an allowed type that hold an open interval in an active circle where the
+  owner holds one too. A firm is found by its sharing code (hashed, shown once,
+  rotated only by its own org admins) or from a picker, as
+  `AIVS_DOCUMENT_RECIPIENT_LOOKUP` says.
+- Finishing closes every grant outside the owner firm and files a report;
+  after that, the body is readable by whoever may read the report.
+- Anything not readable answers 404, like an absent document.
+
+**Proposals** are submissions of kind `proposal`. The proposer and the ISAC's
+reviewers read one as any submission record (`can_view_submission`). The
+target's owner reads it too, found by comparing the target's stored owner
+token with its own, never by reading who filed the target, and within its TLP
+ceiling. Only the owner decides: a member's org admin or analyst for its own
+object, an `isac_editor` for an ISAC-owned one (`holds_submitter_rights`).
+Everyone else gets 404.
 
 ---
 
@@ -403,7 +462,7 @@ other's resolver.
 proves the rules from outside, and that proof is only worth something if there
 is one place where the rules live. The `authz` pytest marker tags those tests.
 
-There are two proofs, and they answer different questions.
+There are three proofs, and they answer different questions.
 
 **The door** (`test_authz_matrix.py`). Every route is called with no
 credentials, a forged proxy secret, and a suspended organisation's certificate,
@@ -412,7 +471,7 @@ Because nothing resolves, this also shows that refusal comes before any lookup:
 a 404 there would mean the lookup happened first. The set of routes that answer
 anonymously is pinned exactly, in both directions.
 
-**The matrix** (`test_principal_matrix.py`). Fourteen kinds of caller
+**The matrix** (`test_principal_matrix.py`). Eighteen kinds of caller
 (`principals.py`) are sent to every route (`routes.py`), against a seeded
 instance whose targets exist (`world.py`). Every answer is compared with one
 expected outcome per (principal, route class, surface). The targets are real,
@@ -420,6 +479,13 @@ so an allowed caller succeeds. The matrix therefore fails when a role **loses**
 a power it should have, as well as when it gains one. Guards fail the build
 when a walked route has no class, a class is empty, or a surface drops below
 its floor.
+
+**No filer named** (`test_no_filer_named.py`). The matrix says who may reach a
+route, not what the route says. A firm that files only anonymously files once
+through every door (API, portal form, one-click, TAXII inbox, email), the ISAC
+distributes each filing, and every other member principal calls every route
+against it. Nothing the filer is known by may appear in any response, header
+or body, error bodies and notices included.
 
 Two rules apply before the table:
 

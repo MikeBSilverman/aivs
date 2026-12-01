@@ -326,15 +326,17 @@ and an audit record, because outside an outage it is a signal worth looking at.
 
 ## 9. Configuration
 
-All under the existing `AIVS_` prefix, with `extra="forbid"` still meaning a
-typo refuses to start:
+All under the existing `AIVS_` prefix. A misspelt name is **not** refused: the
+settings read only the names they know, so a typo leaves the default in place
+(member sign-in stays off). Check `python -m aivs_server.config` after setting
+them, and see `deployment-topology.md` for how they reach the container:
 
 | Setting | Notes |
 | --- | --- |
 | `oidc_member_issuer`, `oidc_member_client_id`, `oidc_member_client_secret` | **Built.** Empty issuer disables member sign-in; the SSO routes then answer 404 |
 | `oidc_member_redirect_uri` | **Built.** The public listener's `https://…/portal/sso/callback`, registered with the IdP. Explicit, because the public listener is a different origin from `public_base_url` |
 | `oidc_member_group_claim` | **Built.** Claim listing directory groups; default `groups`. Matched against `organizations.directory_object_id` (§5) |
-| `oidc_member_jit_provisioning` | **Built. Default on.** Creates `ANALYST` operators in `ACTIVE` organisations only; §5 argues why on is right here. Off, a person the member registered is still linked on first sign-in; nobody new is created |
+| `oidc_member_jit_provisioning` | **Built. Default on.** Creates `ANALYST` operators in `ACTIVE` organisations only; §5 argues why on is right here. Off, an existing operator of that organisation, matched once by an address in the firm's recorded mail domains, is still linked on first sign-in; nobody new is created. Today nothing else creates a member firm's operator (`bootstrap_operator` refuses member organisations), so with JIT off no member person can sign in until member operator management exists |
 | `sso_session_max_age_minutes` | **Built.** Upper bound on an SSO session's life, whatever the idle timeout allows; default 480, range 15–1440 |
 | `sso_device_cookie_name` | **Built.** The per-browser cookie an SSO session is bound to; default `aivs_device` |
 | `oidc_staff_issuer`, `oidc_staff_client_id`, `oidc_staff_client_secret` | Unbuilt. Empty issuer disables staff federation |
@@ -376,8 +378,12 @@ What exists, in the order a sign-in meets it. Requirement SF-65 pins it;
 `docker-compose.public.yml`) asks for no client certificate and proxies an
 allow-list of paths: the two SSO endpoints, and the member portal's dashboard,
 own submissions and their member verbs (`submit`, `withdraw`), filing, search, the
-vulnerability page and the two responses made from it (a one-click and the
-firm's posture), signing out and static files. Everything else — the API, TAXII, the admin screens, the
+vulnerability page and what is made from it (a one-click, the firm's posture,
+"we've acted", and the evidence pack), signing out and static files. Text
+documents (`/portal/documents…`) and the IoC export are **not** on the list:
+an SSO session may use them at the application (the matrix gives it the
+analyst's cell), but the deployment does not route them, so SSO members do
+not use documents today. Everything else — the API, TAXII, the admin screens, the
 staff review queue, the password sign-in form, the probes — is a 404 written
 by nginx and never proxied. Sign-in is limited to ten a minute per address
 (burst five) and pages to ten a second (burst twenty); per-subject lockout is

@@ -26,6 +26,10 @@ services:
       AIVS_SMTP_FROM: ${AIVS_SMTP_FROM:?set AIVS_SMTP_FROM to the address digests are sent from}
       AIVS_SMTP_USERNAME: ${AIVS_SMTP_USERNAME:?set AIVS_SMTP_USERNAME to the relay account}
       AIVS_SMTP_PASSWORD_FILE: /run/aivs/smtp-password
+      # Passed through when set in deploy/.env; otherwise the app's default.
+      AIVS_SMTP_TIMEOUT_SECONDS:
+      AIVS_EMAIL_DISPATCH_INTERVAL_SECONDS:
+      AIVS_EMAIL_MAX_ATTEMPTS:
     volumes:
       - type: bind
         source: ${AIVS_SMTP_PASSWORD_PATH:?set AIVS_SMTP_PASSWORD_PATH to the ABSOLUTE path of the relay password file}

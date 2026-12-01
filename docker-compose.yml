@@ -311,6 +311,40 @@ services:
       # (threat model R40). Any other value stops the app at startup.
       AIVS_DOCUMENT_RECIPIENT_LOOKUP: ${AIVS_DOCUMENT_RECIPIENT_LOOKUP:-code}
 
+      # -- Everything else an operator may tune ---------------------------
+      # deploy/.env is read by compose for substitution only, so a setting
+      # reaches the app only when a file names it here. A bare name is handed
+      # over when deploy/.env sets it and left out of the container when it
+      # does not, so config.py's own default and bounds apply. Until these
+      # were listed, every one of them set in deploy/.env was silently
+      # ignored -- among them the government-receipts agreement, without
+      # which no government organisation can be enrolled (T17).
+      # tests/unit/test_deployment_contract.py holds every Settings field to
+      # "passed by a shipped file, or fixed with its reason".
+      AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED:
+      AIVS_AUTOMATION_WEBHOOKS_ENABLED:
+      AIVS_SSVC_MISSION_IMPACT:
+      AIVS_CONTRIBUTION_HOURLY_LIMIT:
+      AIVS_SESSION_TTL_MINUTES:
+      AIVS_SESSION_IDLE_TIMEOUT_MINUTES:
+      AIVS_TAXII_DEFAULT_PAGE_SIZE:
+      AIVS_TAXII_MAX_PAGE_SIZE:
+      AIVS_MAX_BODY_BYTES:
+      AIVS_DB_POOL_SIZE:
+      AIVS_DB_MAX_OVERFLOW:
+      AIVS_DB_POOL_TIMEOUT_SECONDS:
+      AIVS_DB_STATEMENT_TIMEOUT_MS:
+      AIVS_WEBHOOK_TIMEOUT_SECONDS:
+      AIVS_WEBHOOK_MAX_ATTEMPTS:
+      AIVS_WEBHOOK_DISPATCH_INTERVAL_SECONDS:
+      AIVS_DIGEST_INTERVAL_SECONDS:
+      AIVS_DIGEST_DAILY_HOUR_UTC:
+      AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS:
+      AIVS_TRIAGE_INTERVAL_SECONDS:
+      AIVS_DETECTION_INTERVAL_SECONDS:
+      AIVS_AUDIT_READ_SUMMARY_INTERVAL_SECONDS:
+      AIVS_COUNT_PUBLISH_INTERVAL_SECONDS:
+
     volumes:
       # The key-encryption key, as one read-only file (see the environment
       # block above for why a file). Anchored: the migrate service mounts the

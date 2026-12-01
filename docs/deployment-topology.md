@@ -655,17 +655,23 @@ Under compose, these are set in `docker-compose.yml` from `deploy/.env`, and
 the database URLs are built from `AIVS_DB_APP_USER` and `AIVS_DB_APP_PASSWORD`,
 and from `AIVS_DB_MEMBER_USER` and `AIVS_DB_MEMBER_PASSWORD`.
 
-**The app's environment under compose is a fixed list.** `deploy/.env` is read
-by compose for substitution, not handed to the container: a setting reaches the
-app only if `docker-compose.yml` or an overlay names it in the app's
-`environment:`. The base file passes the settings above plus
-`AIVS_DETECTION_QUARANTINE_POLICY` and `AIVS_DOCUMENT_RECIPIENT_LOOKUP`; each
-overlay passes its own (runbook §7.4, §9.5, §9.7, §9.8; member SSO is
-`docker-compose.sso.yml`, §9.10). Any other setting —
-the tunables in `config.py`, `AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED`,
-`AIVS_AUTOMATION_WEBHOOKS_ENABLED`, `AIVS_SSVC_MISSION_IMPACT` — needs a compose
-override file of the deployment's own that adds it to the app's
-`environment:`. Set only in `deploy/.env`, it is silently ignored.
+**Every setting an operator may tune reaches the app from `deploy/.env`.**
+`deploy/.env` is read by compose for substitution, not handed to the
+container, so a setting reaches the app only if a compose file names it in the
+app's `environment:`. The base file names the settings above and every
+operator tunable by bare name: set in `deploy/.env`, it is passed; unset, it
+is left out of the container and `config.py`'s default applies. Each overlay
+names its own (runbook §7.4, §9.5, §9.7, §9.8; member SSO is
+`docker-compose.sso.yml`, §9.10), so an overlay's settings take effect only
+with that overlay in the command. A few settings are fixed by the image and
+passed by no file: the identity header names (which must match nginx), the
+cookie names, the app's bind address and port, the environment form of every
+secret (refused outside dev; the `_FILE` form is passed instead), the `dev_*`
+switches, and `AIVS_AI_CA_FILE`, which needs a mount of its own.
+`test_deployment_contract.py` holds every setting to one of the two. Until
+2026-12 the base file passed a short list, and settings such as
+`AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED` set only in `deploy/.env` were
+silently ignored.
 Verify before cutting traffic over, in the app container, which is where the
 configuration is:
 

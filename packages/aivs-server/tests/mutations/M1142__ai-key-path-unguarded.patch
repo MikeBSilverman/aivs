@@ -6,8 +6,8 @@ Expect red: packages/aivs-server/tests/unit/test_model_egress.py::test_the_ai_ov
 diff --git a/docker-compose.ai.yml b/docker-compose.ai.yml
 --- a/docker-compose.ai.yml
 +++ b/docker-compose.ai.yml
-@@ -37,6 +37,6 @@
-       AIVS_AI_API_KEY_FILE: /run/aivs/ai-api-key
+@@ -40,6 +40,6 @@
+       AIVS_MODEL_TRIAGE_INTERVAL_SECONDS:
      volumes:
        - type: bind
 -        source: ${AIVS_AI_API_KEY_PATH:?set AIVS_AI_API_KEY_PATH to the ABSOLUTE path of the model endpoint's key file}

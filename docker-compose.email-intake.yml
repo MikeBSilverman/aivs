@@ -30,6 +30,14 @@ services:
       AIVS_EMAIL_INTAKE_IMAP_USERNAME: ${AIVS_EMAIL_INTAKE_IMAP_USERNAME:?set AIVS_EMAIL_INTAKE_IMAP_USERNAME to the mailbox account}
       AIVS_EMAIL_INTAKE_AUTHSERV_ID: ${AIVS_EMAIL_INTAKE_AUTHSERV_ID:?set AIVS_EMAIL_INTAKE_AUTHSERV_ID to the authserv-id your receiving mail server stamps}
       AIVS_EMAIL_INTAKE_IMAP_PASSWORD_FILE: /run/aivs/imap-password
+      # Passed through when set in deploy/.env; otherwise the app's default.
+      AIVS_EMAIL_INTAKE_MAILBOX:
+      AIVS_EMAIL_INTAKE_ACCEPTED_FOLDER:
+      AIVS_EMAIL_INTAKE_REFUSED_FOLDER:
+      AIVS_EMAIL_INTAKE_INTERVAL_SECONDS:
+      AIVS_EMAIL_INTAKE_MAX_MESSAGE_BYTES:
+      AIVS_EMAIL_INTAKE_HOURLY_LIMIT:
+      AIVS_EMAIL_INTAKE_TIMEOUT_SECONDS:
     volumes:
       - type: bind
         source: ${AIVS_EMAIL_INTAKE_IMAP_PASSWORD_PATH:?set AIVS_EMAIL_INTAKE_IMAP_PASSWORD_PATH to the ABSOLUTE path of the mailbox password file}

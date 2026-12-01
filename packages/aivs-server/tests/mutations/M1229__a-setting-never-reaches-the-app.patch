@@ -1,0 +1,16 @@
+Mutation M1229: the base stack drops a setting deploy/.env sets, silently
+Re-applies: the app environment as a short fixed list (before T17), for the setting that gated government enrolment
+
+Expect red: packages/aivs-server/tests/unit/test_deployment_contract.py::test_every_setting_reaches_the_app_or_is_fixed_with_a_reason
+
+diff --git a/docker-compose.yml b/docker-compose.yml
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -321,7 +321,6 @@
+       # which no government organisation can be enrolled (T17).
+       # tests/unit/test_deployment_contract.py holds every Settings field to
+       # "passed by a shipped file, or fixed with its reason".
+-      AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED:
+       AIVS_AUTOMATION_WEBHOOKS_ENABLED:
+       AIVS_SSVC_MISSION_IMPACT:
+       AIVS_CONTRIBUTION_HOURLY_LIMIT:

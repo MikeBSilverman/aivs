@@ -35,6 +35,9 @@ services:
       AIVS_AI_TLP_CEILING: ${AIVS_AI_TLP_CEILING:-}
       AIVS_AI_HOURLY_CALLS_PER_ORG: ${AIVS_AI_HOURLY_CALLS_PER_ORG:-20}
       AIVS_AI_API_KEY_FILE: /run/aivs/ai-api-key
+      # Passed through when set in deploy/.env; otherwise the app's default.
+      AIVS_AI_TIMEOUT_SECONDS:
+      AIVS_MODEL_TRIAGE_INTERVAL_SECONDS:
     volumes:
       - type: bind
         source: ${AIVS_AI_API_KEY_PATH:?set AIVS_AI_API_KEY_PATH to the ABSOLUTE path of the model endpoint's key file}

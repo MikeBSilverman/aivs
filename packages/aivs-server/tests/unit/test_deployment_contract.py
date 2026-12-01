@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from aivs_server.config import Settings
 from aivs_server.healthcheck import is_ready
 from tests.unit.test_log_forwarding import _load as _load_compose
 
@@ -266,13 +267,19 @@ def _example_names() -> set[str]:
 
 
 def _substituted_into(service: str) -> set[str]:
-    """Every AIVS_ name compose substitutes into ``service``, base file or overlay."""
+    """Every AIVS_ name compose hands to ``service``, base file or overlay.
+
+    Either substituted (``${AIVS_X...}``) or passed through by bare name, which
+    compose resolves from deploy/.env and leaves out when it is unset.
+    """
     found: set[str] = set()
     for path in sorted(ROOT.glob("docker-compose*.yml")):
         if path.name in _NOT_SHIPPED:
             continue
-        body = (_load_compose(path).get("services") or {}).get(service)
+        body = (_load_compose(path).get("services") or {}).get(service) or {}
         found |= set(re.findall(r"\$\{(AIVS_[A-Z0-9_]+)", json.dumps(body)))
+        environment = body.get("environment") or {}
+        found |= {name for name, value in environment.items() if value is None}
     return found
 
 
@@ -293,6 +300,71 @@ def test_every_setting_in_the_example_reaches_the_service_it_configures():
     assert len(names) > 20, "the example was read"
     assert unplaced == set(), "documented in env.example, passed to no container"
     assert misplaced == set(), "allow-listed for a service that does not receive it"
+
+
+#: Settings no shipped compose file passes to the app, each with why. Anything
+#: else must reach the app from the base file or an overlay: the app's
+#: environment is an explicit list, and a setting it omits is ignored however
+#: carefully deploy/.env sets it (T17 found twenty such, member SSO and the
+#: government-receipts agreement among them).
+_FIXED_BY_THE_IMAGE = {
+    # The proxy and the app agree on these names; changing one side alone
+    # breaks every request, so they are not an operator's to set.
+    "AIVS_HEADER_CLIENT_VERIFY": "must match nginx's identity-headers snippet",
+    "AIVS_HEADER_CLIENT_CERT": "must match nginx's identity-headers snippet",
+    "AIVS_HEADER_PROXY_AUTH": "must match nginx's identity-headers snippet",
+    "AIVS_HEADER_REQUEST_ID": "must match nginx's identity-headers snippet",
+    "AIVS_HEADER_REAL_IP": "must match nginx's identity-headers snippet",
+    "AIVS_SESSION_COOKIE_NAME": "the portal's cookie name; nothing gains from changing it",
+    "AIVS_SSO_DEVICE_COOKIE_NAME": "the portal's cookie name; nothing gains from changing it",
+    "AIVS_BIND_HOST": "the container's own network namespace; compose publishes no app port",
+    "AIVS_BIND_PORT": "the proxy's upstream; AIVS_BIND_PORT in deploy/.env is the proxy's",
+    # The environment form of each secret, refused outside dev: the *_FILE
+    # form is what the shipped files pass.
+    "AIVS_SECRET_ENCRYPTION_KEY": "environment form, refused outside dev",
+    "AIVS_SECRET_ENCRYPTION_KEY_PREVIOUS": "environment form, refused outside dev",
+    "AIVS_ATTRIBUTION_KEY": "environment form, refused outside dev",
+    "AIVS_SMTP_PASSWORD": "environment form, refused outside dev",
+    "AIVS_EMAIL_INTAKE_IMAP_PASSWORD": "environment form, refused outside dev",
+    "AIVS_AI_API_KEY": "environment form, refused outside dev",
+    "AIVS_OIDC_MEMBER_CLIENT_SECRET": "environment form, refused outside dev",
+    "AIVS_DEV_ALLOW_PRIVATE_WEBHOOK_TARGETS": "dev only, refused elsewhere",
+    "AIVS_DEV_EXPOSE_ERROR_DETAIL": "dev only, refused elsewhere",
+    "AIVS_DEV_TRUST_UNAUTHENTICATED_PROXY": "dev only, refused elsewhere",
+    "AIVS_AI_CA_FILE": "a path inside the container: it needs a mount, so an override of its own",
+}
+
+
+def _passed_to_app() -> set[str]:
+    """Every AIVS_ name any shipped compose file puts in the app's environment."""
+    passed: set[str] = set()
+    for path in sorted(ROOT.glob("docker-compose*.yml")):
+        if path.name in _NOT_SHIPPED:
+            continue
+        app = (_load_compose(path).get("services") or {}).get("app") or {}
+        passed |= set(app.get("environment") or {})
+    return passed
+
+
+def _setting_names() -> set[str]:
+    return {f"AIVS_{name.upper()}" for name in Settings.model_fields}
+
+
+def test_every_setting_reaches_the_app_or_is_fixed_with_a_reason():
+    unreachable = _setting_names() - _passed_to_app() - set(_FIXED_BY_THE_IMAGE)
+    assert len(_setting_names()) > 80, "the settings were read"
+    assert unreachable == set(), "a setting deploy/.env can set and the app never receives"
+
+
+def test_the_fixed_list_names_only_settings_no_shipped_file_passes():
+    """An entry here that a file does pass, or that names no setting, is stale."""
+    assert set(_FIXED_BY_THE_IMAGE) <= _setting_names()
+    assert set(_FIXED_BY_THE_IMAGE).isdisjoint(_passed_to_app())
+
+
+def test_every_name_passed_to_the_app_is_a_setting():
+    """A name the app does not read, passed to it, is a typo nobody is told about."""
+    assert _passed_to_app() - _setting_names() == set()
 
 
 def test_the_shipped_stack_passes_the_quarantine_policy_and_defaults_to_propose():

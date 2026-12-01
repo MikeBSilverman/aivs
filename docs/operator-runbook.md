@@ -217,9 +217,7 @@ agreement is what makes the TLP and embargo obligations enforceable, and the gap
 between "enrolled" and "contractually bound" is the gap where an incident lives.
 
 A `government` organisation is refused, at both the API and the portal, until
-`AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED=true`. Under compose that setting goes
-in a compose override of your own, not only `deploy/.env`: the base file does
-not pass it (`deployment-topology.md` §4, Configuration). Its retrieval receipts and audit
+`AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED=true` in `deploy/.env`. Its retrieval receipts and audit
 rows are kept like any member's, and they prove that an agency collected a
 named warning at a known time: a discoverable record. Set it only once the
 membership agreement answers that (sharing agreement outline, §10).
@@ -953,14 +951,12 @@ collapses under examination:
 
 ## 9. Routine tasks
 
-**A setting named in this section reaches the app only if a compose file passes
-it.** The base file and each overlay pass a fixed list; a setting they do not
-name (`AIVS_AUTOMATION_WEBHOOKS_ENABLED`, `AIVS_DIGEST_DAILY_HOUR_UTC`, the
-intervals, the email-intake tunables and others) goes in a compose override of
-your own that adds it to the app's `environment:`. Set only in `deploy/.env`,
-it is ignored without a word (`deployment-topology.md` §4, Configuration).
-Check what took effect with `python -m aivs_server.config` in the app
-container.
+**Settings named in this section go in `deploy/.env`.** The base file passes
+every operator-tunable setting to the app, and each overlay its own; a setting
+an overlay owns (the relay, the mailbox, the model, member SSO) takes effect
+only with that overlay in the command (`deployment-topology.md` §4,
+Configuration). Check what took effect with `python -m aivs_server.config` in
+the app container.
 
 | Task | Cadence | Notes |
 | --- | --- | --- |

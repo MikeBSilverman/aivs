@@ -255,8 +255,15 @@ def test_an_indicator_without_an_expiry_is_refused():
 
 
 @pytest.mark.requirement("SF-46")
-def test_an_address_indicator_expires_within_ninety_days():
-    address = "[ipv4-addr:value = '198.51.100.7']"
+@pytest.mark.parametrize(
+    "address",
+    [
+        "[ipv4-addr:value = '198.51.100.7']",
+        "[network-traffic:dst_ref.value = '198.51.100.7']",
+    ],
+    ids=["address", "traffic-to-an-address"],
+)
+def test_an_address_indicator_expires_within_ninety_days(address):
     validate_stix_object(indicator(pattern=address, lifetime=NETWORK_INDICATOR_LIFETIME))
     refused(
         indicator(pattern=address, lifetime=NETWORK_INDICATOR_LIFETIME + dt.timedelta(days=1)),

@@ -47,8 +47,10 @@ NETWORK_INDICATOR_LIFETIME: Final[dt.timedelta] = dt.timedelta(days=90)
 MAX_INDICATOR_LIFETIME: Final[dt.timedelta] = dt.timedelta(days=730)
 
 #: STIX observable types that name a network address in a STIX pattern.
+#: ``network-traffic`` names one through ``src_ref.value`` and ``dst_ref.value``,
+#: and was missing: such an indicator got the two-year limit (T17).
 _NETWORK_OBSERVABLE: Final[re.Pattern[str]] = re.compile(
-    r"\[\s*(ipv4-addr|ipv6-addr|domain-name|url)\s*:"
+    r"\[\s*(ipv4-addr|ipv6-addr|domain-name|url|network-traffic)\s*:"
 )
 
 #: STIX 2.1's cyber-observable types (section 6). Refused as top-level objects:

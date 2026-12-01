@@ -1,0 +1,17 @@
+Mutation M1236: traffic to an address gets the two-year limit
+Re-applies: _NETWORK_OBSERVABLE before T17's finding, without network-traffic
+
+Expect red: packages/aivs-schemas/tests/test_extension_2_0.py::test_an_address_indicator_expires_within_ninety_days[traffic-to-an-address]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
+@@ -50,7 +50,7 @@
+ #: ``network-traffic`` names one through ``src_ref.value`` and ``dst_ref.value``,
+ #: and was missing: such an indicator got the two-year limit (T17).
+ _NETWORK_OBSERVABLE: Final[re.Pattern[str]] = re.compile(
+-    r"\[\s*(ipv4-addr|ipv6-addr|domain-name|url|network-traffic)\s*:"
++    r"\[\s*(ipv4-addr|ipv6-addr|domain-name|url)\s*:"
+ )
+ 
+ #: STIX 2.1's cyber-observable types (section 6). Refused as top-level objects:

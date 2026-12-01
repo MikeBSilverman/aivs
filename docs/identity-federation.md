@@ -333,7 +333,7 @@ them, and see `deployment-topology.md` for how they reach the container:
 
 | Setting | Notes |
 | --- | --- |
-| `oidc_member_issuer`, `oidc_member_client_id`, `oidc_member_client_secret` | **Built.** Empty issuer disables member sign-in; the SSO routes then answer 404 |
+| `oidc_member_issuer`, `oidc_member_client_id`, `oidc_member_client_secret_file` | **Built.** Empty issuer disables member sign-in; the SSO routes then answer 404. The secret is read from a file outside dev, never the environment; `docker-compose.sso.yml` passes all of these and mounts the file |
 | `oidc_member_redirect_uri` | **Built.** The public listener's `https://…/portal/sso/callback`, registered with the IdP. Explicit, because the public listener is a different origin from `public_base_url` |
 | `oidc_member_group_claim` | **Built.** Claim listing directory groups; default `groups`. Matched against `organizations.directory_object_id` (§5) |
 | `oidc_member_jit_provisioning` | **Built. Default on.** Creates `ANALYST` operators in `ACTIVE` organisations only; §5 argues why on is right here. Off, an existing operator of that organisation, matched once by an address in the firm's recorded mail domains, is still linked on first sign-in; nobody new is created. Today nothing else creates a member firm's operator (`bootstrap_operator` refuses member organisations), so with JIT off no member person can sign in until member operator management exists |

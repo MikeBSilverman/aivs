@@ -550,7 +550,7 @@ in every authorization predicate.
 | DNS | A hostname resolvable on the overlay. |
 | Storage encryption | **Volume or disk encryption is required.** `stix_objects.raw` holds embargoed content in plaintext at the application layer. (Text documents are sealed by the application, under keys the server holds.) |
 | Backup target | Off-host, encrypted, with tested restores. |
-| Outbound HTTPS | For webhook delivery to member endpoints; and, with `docker-compose.public.yml` and member SSO configured, to the ISAC's member IdP (discovery, JWKS and token redemption at each sign-in). |
+| Outbound HTTPS | For webhook delivery to member endpoints; and, with `docker-compose.public.yml` and `docker-compose.sso.yml`, to the ISAC's member IdP (discovery, JWKS and token redemption at each sign-in). |
 | Outbound SMTP (587) | Only with `docker-compose.digest-email.yml`: the ISAC's relay, for digest email (runbook §9.5). |
 | Outbound IMAPS (993) | Only with `docker-compose.email-intake.yml`: reading the email-to-draft mailbox the ISAC runs (runbook §9.7). |
 | Outbound to a model | Only with `docker-compose.ai.yml` (runbook §9.8): https to the ISAC's own cloud model behind an OpenAI-compatible gateway (`private_endpoint`, up to AMBER+STRICT), or to a model on the ISAC's own hardware (`local`, RED allowed: plain http only at loopback, https with the certificate verified on the ISAC's network, never a public address). Off by default; nothing is sent while it is `none`. |
@@ -660,9 +660,9 @@ by compose for substitution, not handed to the container: a setting reaches the
 app only if `docker-compose.yml` or an overlay names it in the app's
 `environment:`. The base file passes the settings above plus
 `AIVS_DETECTION_QUARANTINE_POLICY` and `AIVS_DOCUMENT_RECIPIENT_LOOKUP`; each
-overlay passes its own (runbook §7.4, §9.5, §9.7, §9.8). Any other setting —
-the tunables in `config.py`, the member SSO settings
-(`identity-federation.md` §9), `AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED`,
+overlay passes its own (runbook §7.4, §9.5, §9.7, §9.8; member SSO is
+`docker-compose.sso.yml`, §9.10). Any other setting —
+the tunables in `config.py`, `AIVS_GOVERNMENT_RECEIPTS_POLICY_AGREED`,
 `AIVS_AUTOMATION_WEBHOOKS_ENABLED`, `AIVS_SSVC_MISSION_IMPACT` — needs a compose
 override file of the deployment's own that adds it to the app's
 `environment:`. Set only in `deploy/.env`, it is silently ignored.

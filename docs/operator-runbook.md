@@ -1427,12 +1427,17 @@ Members' people sign in through the ISAC's IdP on the public listener
 
 1. Register a client for the member tenant at the IdP, with the redirect URI
    `https://<public listener>/portal/sso/callback`, and require a second factor.
-2. Pass `AIVS_OIDC_MEMBER_ISSUER`, `AIVS_OIDC_MEMBER_CLIENT_ID`,
-   `AIVS_OIDC_MEMBER_CLIENT_SECRET` and `AIVS_OIDC_MEMBER_REDIRECT_URI` (and
-   `AIVS_OIDC_MEMBER_GROUP_CLAIM` if not `groups`) to the app. **No shipped
-   compose file passes them**: add them in a compose override of your own.
-   Until they arrive the SSO routes answer 404, which fails safe.
-3. Bring up the public overlay, then check `python -m aivs_server.config`.
+2. Put the client secret in a file of its own (mode 0600, owned by uid 10001),
+   and set `AIVS_OIDC_MEMBER_ISSUER`, `AIVS_OIDC_MEMBER_CLIENT_ID`,
+   `AIVS_OIDC_MEMBER_CLIENT_SECRET_PATH` (that file's absolute path) and
+   `AIVS_OIDC_MEMBER_REDIRECT_URI` in `deploy/.env`, and
+   `AIVS_OIDC_MEMBER_GROUP_CLAIM` if not `groups`. The secret is never an
+   environment variable: outside dev the app refuses that form, because
+   `docker inspect` shows it.
+3. Bring up the public overlay and the SSO overlay together:
+   `docker compose --env-file deploy/.env -f docker-compose.yml -f docker-compose.public.yml -f docker-compose.sso.yml up -d`.
+   The SSO overlay refuses to start without all four. Without it the SSO
+   routes answer 404, which fails safe. Then check `python -m aivs_server.config`.
 4. For each member firm, map it to its directory group
    (`PUT /api/v1/orgs/{id}/directory-group`, membership staff) and record its
    mail domains (§9.7); a first sign-in is refused without both.

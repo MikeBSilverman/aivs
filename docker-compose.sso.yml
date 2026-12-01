@@ -1,0 +1,43 @@
+# =============================================================================
+# Member SSO: the app's side of members' people signing in through the ISAC's
+# identity provider (identity-federation.md §11, runbook §9.10).
+#
+#   docker compose --env-file deploy/.env -f docker-compose.yml \
+#     -f docker-compose.public.yml -f docker-compose.sso.yml up -d
+#
+# Separate from docker-compose.public.yml, which publishes the listener: the
+# listener can be up with SSO unconfigured (its sign-in routes then answer
+# 404), and this file cannot start without a complete configuration. Before it
+# existed no shipped file passed these settings, so an ISAC that set them in
+# deploy/.env ran with member SSO silently off.
+#
+#   AIVS_OIDC_MEMBER_ISSUER              the member tenant's issuer (https)
+#   AIVS_OIDC_MEMBER_CLIENT_ID           the client registered for AIVS
+#   AIVS_OIDC_MEMBER_CLIENT_SECRET_PATH  ABSOLUTE path of a file holding its
+#                                        secret (mode 0600, owned by uid 10001):
+#                                        a file, never the environment, which
+#                                        docker inspect shows; the app refuses
+#                                        the environment form outside dev
+#   AIVS_OIDC_MEMBER_REDIRECT_URI        https://<public listener>/portal/sso/callback
+#
+# Optional, passed through when set and left to the application's default
+# otherwise: AIVS_OIDC_MEMBER_GROUP_CLAIM, AIVS_OIDC_MEMBER_JIT_PROVISIONING,
+# AIVS_SSO_SESSION_MAX_AGE_MINUTES.
+# =============================================================================
+services:
+  app:
+    environment:
+      AIVS_OIDC_MEMBER_ISSUER: ${AIVS_OIDC_MEMBER_ISSUER:?set AIVS_OIDC_MEMBER_ISSUER to the member tenant's https issuer}
+      AIVS_OIDC_MEMBER_CLIENT_ID: ${AIVS_OIDC_MEMBER_CLIENT_ID:?set AIVS_OIDC_MEMBER_CLIENT_ID to the client registered for AIVS}
+      AIVS_OIDC_MEMBER_CLIENT_SECRET_FILE: /run/aivs/oidc-member-client-secret
+      AIVS_OIDC_MEMBER_REDIRECT_URI: ${AIVS_OIDC_MEMBER_REDIRECT_URI:?set AIVS_OIDC_MEMBER_REDIRECT_URI to the public listener's /portal/sso/callback}
+      # Unset here means unset in the container, so the application's default
+      # applies: compose resolves a bare name from deploy/.env, or omits it.
+      AIVS_OIDC_MEMBER_GROUP_CLAIM:
+      AIVS_OIDC_MEMBER_JIT_PROVISIONING:
+      AIVS_SSO_SESSION_MAX_AGE_MINUTES:
+    volumes:
+      - type: bind
+        source: ${AIVS_OIDC_MEMBER_CLIENT_SECRET_PATH:?set AIVS_OIDC_MEMBER_CLIENT_SECRET_PATH to the ABSOLUTE path of the client secret file}
+        target: /run/aivs/oidc-member-client-secret
+        read_only: true

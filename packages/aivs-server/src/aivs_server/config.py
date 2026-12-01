@@ -292,7 +292,12 @@ class Settings(BaseSettings):
     #: session from this issuer can only ever be a member's (identity-federation.md §2).
     oidc_member_issuer: str | None = None
     oidc_member_client_id: str | None = None
+    #: Outside dev, read from ``oidc_member_client_secret_file``: the secret
+    #: redeems authorization codes for this ISAC's member tenant, and in the
+    #: environment ``docker inspect`` and ``/proc/<pid>/environ`` show it, as
+    #: they would the KEK. It was environment-only until the T17 docs audit.
     oidc_member_client_secret: SecretStr | None = None
+    oidc_member_client_secret_file: Path | None = None
     #: Where the IdP sends the browser back: the public listener's
     #: ``/portal/sso/callback``. Explicit rather than derived, because the
     #: public listener is a different origin from ``public_base_url``.
@@ -673,6 +678,7 @@ class Settings(BaseSettings):
             "smtp_password",
             "email_intake_imap_password",
             "ai_api_key",
+            "oidc_member_client_secret",
         ):
             path = resolved.get(f"{field}_file")
             if not path:
@@ -959,9 +965,17 @@ class Settings(BaseSettings):
         plain http hands token exchange to whoever sits on the path, and one
         with no secret is a configuration nobody finished.
         """
-        if self.oidc_member_issuer is None:
-            return []
         violations: list[str] = []
+        if (
+            self.oidc_member_client_secret is not None
+            and self.oidc_member_client_secret_file is None
+        ):
+            violations.append(
+                "oidc_member_client_secret (read it from oidc_member_client_secret_file, "
+                "not the environment)"
+            )
+        if self.oidc_member_issuer is None:
+            return violations
         if not self.oidc_member_issuer.startswith("https://"):
             violations.append("oidc_member_issuer (must be https)")
         if not self.oidc_member_client_id or self.oidc_member_client_secret is None:

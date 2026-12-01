@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
 import httpx
 import jwt
 import pytest
+import yaml
 from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 
@@ -717,6 +719,12 @@ async def test_the_taxii_listing_applies_the_ceiling_it_is_given(
 # ---------------------------------------------------------------------------
 # Configuration, and the ceiling on a member's own records
 # ---------------------------------------------------------------------------
+#: The client secret as a deployment holds it: a 0600 file, never the environment.
+_CLIENT_SECRET_FILE = TEST_SECRET_KEY_FILE.with_name("oidc-member-client-secret")
+_CLIENT_SECRET_FILE.write_text(CLIENT_SECRET + "\n", encoding="utf-8")
+_CLIENT_SECRET_FILE.chmod(0o600)
+
+
 def _staging(**overrides: object) -> Settings:
     base: dict[str, object] = {
         "environment": "staging",
@@ -730,7 +738,7 @@ def _staging(**overrides: object) -> Settings:
         "secret_encryption_key_file": TEST_SECRET_KEY_FILE,
         "oidc_member_issuer": ISSUER,
         "oidc_member_client_id": CLIENT_ID,
-        "oidc_member_client_secret": CLIENT_SECRET,
+        "oidc_member_client_secret_file": _CLIENT_SECRET_FILE,
         "oidc_member_redirect_uri": REDIRECT_URI,
     }
     return Settings(**(base | overrides))  # type: ignore[arg-type]
@@ -740,7 +748,7 @@ def _staging(**overrides: object) -> Settings:
     "unsafe",
     [
         {"oidc_member_issuer": "http://idp.member-tenant.test"},
-        {"oidc_member_client_secret": None},
+        {"oidc_member_client_secret_file": None},
         {"oidc_member_redirect_uri": "http://members.aivs.test/portal/sso/callback"},
     ],
 )
@@ -748,6 +756,40 @@ def test_outside_dev_a_half_configured_issuer_refuses_to_start(unsafe):
     _staging()  # the complete configuration starts
     with pytest.raises(ValidationError):
         _staging(**unsafe)
+
+
+@pytest.mark.requirement("NFR-S7")
+def test_outside_dev_the_client_secret_comes_from_a_file():
+    """In the environment, ``docker inspect`` shows it; refused as the KEK is."""
+    with pytest.raises(ValidationError, match="oidc_member_client_secret_file"):
+        _staging(oidc_member_client_secret_file=None, oidc_member_client_secret=CLIENT_SECRET)
+    settings = _staging()
+    assert settings.oidc_member_client_secret is not None
+    assert settings.oidc_member_client_secret.get_secret_value() == CLIENT_SECRET
+
+
+def test_the_client_secret_in_both_forms_is_refused():
+    with pytest.raises(ValidationError, match="not both"):
+        _staging(oidc_member_client_secret=CLIENT_SECRET)
+
+
+def test_the_sso_overlay_passes_every_setting_and_mounts_the_secret_as_a_file():
+    """No shipped compose file passed these, so member SSO configured in
+    deploy/.env was silently off (T17). The overlay requires the four that make
+    sign-in work, and carries the secret as a file, never as a variable."""
+    root = Path(__file__).resolve().parents[4]
+    overlay = yaml.safe_load((root / "docker-compose.sso.yml").read_text(encoding="utf-8"))
+    app = overlay["services"]["app"]
+    environment = app["environment"]
+    [mount] = app["volumes"]
+    assert mount["target"] == environment["AIVS_OIDC_MEMBER_CLIENT_SECRET_FILE"]
+    assert mount["read_only"] is True
+    assert ":?" in mount["source"]
+    assert "AIVS_OIDC_MEMBER_CLIENT_SECRET" not in environment
+    for required in ("ISSUER", "CLIENT_ID", "REDIRECT_URI"):
+        assert ":?" in environment[f"AIVS_OIDC_MEMBER_{required}"], required
+    for optional in ("AIVS_OIDC_MEMBER_GROUP_CLAIM", "AIVS_OIDC_MEMBER_JIT_PROVISIONING"):
+        assert environment[optional] is None, "passed through, default left to the app"
 
 
 @pytest.mark.requirement("SF-65")

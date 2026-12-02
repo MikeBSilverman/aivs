@@ -1,15 +1,32 @@
-Mutation M1258: offboarding leaves the Account linked and its proposals open
-Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+Mutation M1258: offboarding leaves the Account linked and its proposals in place
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in 714e59b (regenerated: offboarding now deletes them rather than withdrawing them)
 
-Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_offboarding_unlinks_the_account_and_withdraws_its_changes
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_offboarding_unlinks_the_account_and_deletes_its_changes
 
 diff --git a/packages/aivs-server/src/aivs_server/services/offboarding.py b/packages/aivs-server/src/aivs_server/services/offboarding.py
 --- a/packages/aivs-server/src/aivs_server/services/offboarding.py
 +++ b/packages/aivs-server/src/aivs_server/services/offboarding.py
-@@ -166,9 +166,7 @@ async def offboard_org(
+@@ -42,6 +42,7 @@ from aivs_server.auth.policy import can_offboard_org, can_set_legal_hold, requir
+ from aivs_server.db.models import (
+     CircleMembership,
+     EmailDelivery,
++    MailDomainChange,
+     Operator,
+     Organization,
+     OrgMailDomain,
+@@ -55,7 +56,6 @@ from aivs_server.db.models import (
+ from aivs_server.services.circles import remove_circle_member
+ from aivs_server.services.count_snapshots import forget_organisation
+ from aivs_server.services.documents import close_for_offboarded
+-from aivs_server.services.mail_domain_changes import withdraw_open_changes
+ from aivs_server.services.quarantine import revoke_credentials
+ 
+ __all__ = ["OffboardingError", "lift_legal_hold", "offboard_org", "set_legal_hold"]
+@@ -167,10 +167,7 @@ async def offboard_org(
+     organisation.status = OrgStatus.OFFBOARDED
      organisation.contact_email = None
      organisation.digest_email = None
-     # The Account no longer speaks for anyone here, and what it proposed is moot.
+-    # The Account no longer speaks for anyone here, and what it proposed is moot.
 -    organisation.salesforce_account_id = None
      await session.flush()
 -    await withdraw_open_changes(session, organisation.id, now=now)

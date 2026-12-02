@@ -27,6 +27,7 @@ from aivs_server.db.base import Base
 from aivs_server.services.attribution import filing_record, submissions_filed_by
 from aivs_server.services.detections import RULES, run_detections
 from aivs_server.services.documents import rotate_sharing_code
+from aivs_server.services.mail_domain_changes import record_domain_plan
 from tests.authz_matrix.world import inbox_note
 from tests.conftest import proxy_headers
 from tests.unit.sharing_world import API, SharingWorld, build_sharing_world, one_click
@@ -140,8 +141,13 @@ async def holdings(
         ),
         now=now,
     )
-    # Its mail domain, recorded by membership staff (Q41).
+    # Its mail domain, recorded by membership staff (Q41), and one Salesforce
+    # proposes (Q44).
     await record_mail_domain(member.org, "meridian.example")
+    await record_domain_plan(
+        session, claimed={member.org.id: frozenset({"meridian.example", "new.example"})}, now=now
+    )
+    await session.commit()
     return world
 
 

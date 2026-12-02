@@ -512,6 +512,7 @@ _ALL_TABLES = (
     "stix_objects",
     "org_sharing_codes",
     "org_mail_domains",
+    "mail_domain_changes",
     "document_reads",
     "document_comments",
     "document_versions",

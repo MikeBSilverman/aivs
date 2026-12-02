@@ -42,6 +42,7 @@ from aivs_server.auth.policy import can_offboard_org, can_set_legal_hold, requir
 from aivs_server.db.models import (
     CircleMembership,
     EmailDelivery,
+    MailDomainChange,
     Operator,
     Organization,
     OrgMailDomain,
@@ -55,7 +56,6 @@ from aivs_server.db.models import (
 from aivs_server.services.circles import remove_circle_member
 from aivs_server.services.count_snapshots import forget_organisation
 from aivs_server.services.documents import close_for_offboarded
-from aivs_server.services.mail_domain_changes import withdraw_open_changes
 from aivs_server.services.quarantine import revoke_credentials
 
 __all__ = ["OffboardingError", "lift_legal_hold", "offboard_org", "set_legal_hold"]
@@ -128,6 +128,9 @@ async def _delete_operational(session: AsyncSession, organisation: Organization)
     """Delete the member's own operational data. Returns what happened to its postures."""
     for table in (
         OrgMailDomain,
+        # What Salesforce proposed for those domains goes with them; who
+        # approved or rejected what stays in the audit log.
+        MailDomainChange,
         Webhook,
         PortalSession,
         TaxiiStatus,
@@ -165,10 +168,9 @@ async def offboard_org(
     organisation.status = OrgStatus.OFFBOARDED
     organisation.contact_email = None
     organisation.digest_email = None
-    # The Account no longer speaks for anyone here, and what it proposed is moot.
+    # The Account no longer speaks for anyone here.
     organisation.salesforce_account_id = None
     await session.flush()
-    await withdraw_open_changes(session, organisation.id, now=now)
     certificates = await revoke_credentials(session, organisation, now, reason="offboarded")
     operators = await _pseudonymise_operators(session, organisation.id)
     memberships = await _close_memberships(session, ctx, organisation.id, now)

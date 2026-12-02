@@ -446,6 +446,7 @@ _APP_CLOCK_ALLOWED: dict[tuple[str, str], str] = {
     ("auth/deps.py", "resolve_sso_session"): "session expiry, not content",
     ("api/meta.py", "report"): "component heartbeats for /readyz",
     ("main.py", "run_detections"): "detection windows over the audit log",
+    ("main.py", "fetch_claimed_domains"): "the Salesforce sign-in assertion's expiry",
     ("portal/admin_routes.py", "gather_status"): "the status page's own timestamps",
     ("portal/sso_routes.py", "sign_in_federated"): "session lifetime, not content",
 }

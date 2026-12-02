@@ -353,9 +353,7 @@ async def test_relinking_withdraws_what_the_previous_account_proposed(client, se
 
 
 @pytest.mark.requirement("SF-105")
-async def test_offboarding_unlinks_the_account_and_withdraws_its_changes(
-    client, session, isac, bank
-):
+async def test_offboarding_unlinks_the_account_and_deletes_its_changes(client, session, isac, bank):
     _isac_org, headers = isac
     assert (await link(client, headers, bank, ACCOUNT)).status_code == 200
     await sync(session, {bank: {"bank.example"}})
@@ -369,7 +367,7 @@ async def test_offboarding_unlinks_the_account_and_withdraws_its_changes(
     assert offboarded.status_code == 200, offboarded.text
     await session.refresh(bank)
     assert bank.salesforce_account_id is None
-    assert await rows(session, bank) == [("bank.example", "add", "withdrawn", False)]
+    assert await rows(session, bank) == []
 
 
 # ---------------------------------------------------------------------------

@@ -354,9 +354,19 @@ never re-delivers content you already have.
 ## 7. What arrives
 
 STIX 2.1 `vulnerability` SDOs with the AIVS pre-CVE property extension, plus
-`relationship` and `grouping` objects for exploit chains, plus the
-`extension-definition`, `identity`, and TLP 2.0 `marking-definition` objects
-needed to interpret them standalone.
+`relationship` and `grouping` objects for exploit chains. Collections carry the
+stored objects only. The TLP 2.0 markings are the standard fixed ids every TIP
+knows, and the AIVS `extension-definition` objects are one request away, with
+the same certificate:
+
+```console
+$ curl --cert meridian-taxii-prod.crt --key meridian-taxii-prod.key \
+       --cacert ca-chain.pem \
+       https://aivs.example.org/api/v1/stix/extension-definitions
+```
+
+That returns a STIX bundle your TIP can import once, so it can resolve each
+extension id it meets.
 
 A TIP that knows nothing of AIVS will still parse everything and file it
 correctly. To read the extension properties, look for:

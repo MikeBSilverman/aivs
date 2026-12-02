@@ -40,7 +40,8 @@ identifier would be a new, unrecognised extension to every member's TIP, and
 every consumer's parsing rule would have to be updated. `extension_definition_sdo()`
 checks this when it loads the definition: if `definition.json` declares an id
 other than the constant in `builders.py`, it raises `RuntimeError` rather than
-return a mismatched pair. Only the tests call it today (below).
+return a mismatched pair. The served bundle (below) loads every definition through
+these loaders.
 
 The authoring identity is the **AIVS project's** identity, deliberately distinct
 from any hosting ISAC's identity. The extension is shared across deployments; the
@@ -48,12 +49,19 @@ ISAC identity is per-instance and appears in `created_by_ref` on content.
 
 ### The extension-definition SDO
 
-Published with this repository, in `aivs_schemas/extension/definition*.json`.
-**The server does not serve it**: TAXII envelopes carry the stored objects and
-nothing else (`taxii-mapping.md` §5), and ingest refuses a submitted
-`extension-definition`, so no member can supply a definition either. A consumer
-that wants to resolve the extension ids takes the definitions from here. The
-1.0 definition:
+Published with this repository, in `aivs_schemas/extension/definition*.json`,
+and **served read-only to members** at `GET /api/v1/stix/extension-definitions`
+(SF-107): a STIX bundle of the four AIVS definitions a served object can carry
+(1.0, 2.0, provenance 1.0 and 1.1), byte for byte the files here, to any
+authenticated caller. TLP 2.0's definition is OASIS's and is not included.
+
+One path rather than each collection's objects: TAXII envelopes carry the stored
+objects and nothing else (`taxii-mapping.md` §5). A definition has no
+`date_added`, so added to a page it would be re-sent on every `added_after` poll
+or never after the first, and the manifest and `match[version]` would each need a
+rule for an object that is not stored. Ingest still refuses a submitted
+`extension-definition`, so no member can supply or redefine one. The 1.0
+definition:
 
 ```json
 {

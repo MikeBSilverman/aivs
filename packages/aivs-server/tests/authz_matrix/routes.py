@@ -1015,6 +1015,12 @@ ROUTES: tuple[RouteCase, ...] = (
     RouteCase("GET", "/api/v1/webhooks", RouteClass.OWN_SETTINGS, _fixed(f"{API}/webhooks")),
     RouteCase("GET", "/api/v1/sector-events", RouteClass.LISTING, _fixed(f"{API}/sector-events")),
     RouteCase(
+        "GET",
+        "/api/v1/stix/extension-definitions",
+        RouteClass.LISTING,
+        _fixed(f"{API}/stix/extension-definitions"),
+    ),
+    RouteCase(
         "POST",
         "/api/v1/sector-events",
         RouteClass.SECTOR_EVENT,

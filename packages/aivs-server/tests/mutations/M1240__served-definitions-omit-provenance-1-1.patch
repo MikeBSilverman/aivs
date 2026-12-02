@@ -1,0 +1,16 @@
+Mutation M1240: the served bundle leaves out the server-written provenance 1.1
+Re-applies: a definitions list drawn from ALLOWED_EXTENSION_IDS (what members may submit), which omits the one extension only the server writes
+
+Expect red: packages/aivs-server/tests/unit/test_extension_definitions_served.py::test_a_member_resolves_every_aivs_extension_id_to_the_published_file
+
+diff --git a/packages/aivs-server/src/aivs_server/api/extension_definitions.py b/packages/aivs-server/src/aivs_server/api/extension_definitions.py
+--- a/packages/aivs-server/src/aivs_server/api/extension_definitions.py
++++ b/packages/aivs-server/src/aivs_server/api/extension_definitions.py
+@@ -50,7 +50,6 @@ SERVED_DEFINITIONS: Final[tuple[Callable[[], Mapping[str, Any]], ...]] = (
+     extension_definition_sdo,
+     intel_extension_definition_sdo,
+     provenance_extension_definition_sdo,
+-    provenance_1_1_extension_definition_sdo,
+ )
+ 
+ #: Names the bundle's id, derived from the ids it holds (uuid5), so it changes

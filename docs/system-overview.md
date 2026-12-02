@@ -108,6 +108,7 @@ These principles come from the plan's Decisions table, CLAUDE.md §5–§6 and t
   - CSAF remediation categories, a restart flag, action type, residual risk and a structured `validation_check` on courses of action;
   - runnable pattern types, telemetry sources and false-positive notes on indicators.
 - **A provenance extension** records who at the ISAC reviewed an object. Version 1.1 also records the proposals a version took up; only the server writes it.
+- **Members resolve them from the instance.** `GET /api/v1/stix/extension-definitions` serves the four definitions read-only, as a STIX bundle a TIP imports once.
 
 **Indicators must expire.** Every inbound indicator states a `valid_until`: at most 90 days for a network address, two years for anything else. Expired indicators drop out of exports and readiness.
 

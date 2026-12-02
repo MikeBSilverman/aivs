@@ -316,8 +316,10 @@ Envelopes carry the stored objects and nothing else. The AIVS
 authoring `identity` are **not** added: the TLP markings are the standard fixed
 ids every STIX consumer knows, attribution is the server's (`created_by_ref` is
 rewritten, and anonymous filings carry no identity), and the extension
-definitions are published with this repository (`stix-extension.md`) rather than
-served. Ingest refuses a submitted `extension-definition`, and a
+definitions are served at one path of their own, `GET
+/api/v1/stix/extension-definitions`, as a STIX bundle (`stix-extension.md`;
+SF-107), so the paging contract never has to place an object that has no
+`date_added`. Ingest refuses a submitted `extension-definition`, and a
 `marking-definition` that reuses a standard TLP id.
 
 ### Manifest — `GET /{api-root}/collections/{id}/manifest/`

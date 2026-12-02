@@ -328,6 +328,11 @@ portal, which are separately authorized and separately audited.
 
 ---
 
+The AIVS `extension-definition` objects are not in any collection. They are
+served at `GET /api/v1/stix/extension-definitions` (SF-107) as one STIX bundle
+built from the files in `aivs_schemas`, because an object with no `date_added`
+has no place in the paging order the collections keep.
+
 ## 6. Why `distributions` is a materialised table
 
 This is the single most consequential storage decision in AIVS, and it is worth

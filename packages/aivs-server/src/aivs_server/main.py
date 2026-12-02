@@ -40,6 +40,7 @@ from aivs_server.api import (
     documents,
     evidence,
     exports,
+    extension_definitions,
     isac_records,
     lead_time,
     lint,
@@ -443,6 +444,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(lead_time.router)
     app.include_router(documents.router)
     app.include_router(proposals.router)
+    app.include_router(extension_definitions.router)
     app.include_router(portal_routes.router)
     app.include_router(portal_admin_routes.router)
     app.include_router(portal_sso_routes.router)

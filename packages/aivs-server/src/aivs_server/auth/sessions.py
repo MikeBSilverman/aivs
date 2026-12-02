@@ -116,7 +116,7 @@ async def authenticate_operator(
     totp_code: str,
     org_id: uuid.UUID,
     secret_box: SecretBox,
-    now: dt.datetime | None = None,
+    now: dt.datetime,
 ) -> Operator:
     """Verify an operator's credentials, or raise :class:`SessionRejectedError`.
 
@@ -127,7 +127,6 @@ async def authenticate_operator(
     Every failure raises the same exception type with a different reason token,
     and the caller renders one message for all of them.
     """
-    now = now or dt.datetime.now(dt.UTC)
     normalised = email.strip().lower()
 
     # FOR UPDATE, because the lockout counter below is a read-modify-write and
@@ -232,7 +231,7 @@ async def establish_session(
     cert_fingerprint: str,
     source_ip: str | None = None,
     user_agent: str | None = None,
-    now: dt.datetime | None = None,
+    now: dt.datetime,
 ) -> EstablishedSession:
     """Create a session bound to the certificate that carried the login.
 
@@ -244,7 +243,6 @@ async def establish_session(
     independent factors, and a session created without one would be a cookie
     that authenticates on its own.
     """
-    now = now or dt.datetime.now(dt.UTC)
     if not await org_still_active(session, operator.org_id):
         # Credentials checked while active; offboarded or cut off since.
         raise SessionRejectedError("org_not_active")
@@ -283,7 +281,7 @@ async def resolve_session(
     cert_fingerprint: str | None,
     request_id: str = "",
     source_ip: str | None = None,
-    now: dt.datetime | None = None,
+    now: dt.datetime,
 ) -> tuple[AuthContext, str]:
     """Resume a session, returning its context and CSRF token hash.
 
@@ -294,8 +292,6 @@ async def resolve_session(
     *this* request is the one the session was bound to, that certificate is
     still active, the operator is still active, and their organisation still is.
     """
-    now = now or dt.datetime.now(dt.UTC)
-
     row = await _load_live_session(session, settings, token=token, now=now)
     _check_certificate_binding(row, cert_fingerprint)
     await _check_bound_certificate(session, row, now=now)
@@ -556,18 +552,18 @@ def _check_sso_binding(
         raise SessionRejectedError("sso_max_age")
 
 
-async def revoke_session(session: AsyncSession, *, token: str) -> None:
+async def revoke_session(session: AsyncSession, *, token: str, now: dt.datetime) -> None:
     """Revoke one session. Idempotent."""
     await session.execute(
         update(PortalSession)
         .where(PortalSession.token_hash == _digest(token), PortalSession.revoked_at.is_(None))
-        .values(revoked_at=dt.datetime.now(dt.UTC))
+        .values(revoked_at=now)
     )
     await session.commit()
 
 
 async def revoke_sessions_for_certificate(
-    session: AsyncSession, *, fingerprint: str, now: dt.datetime | None = None
+    session: AsyncSession, *, fingerprint: str, now: dt.datetime
 ) -> int:
     """Revoke every session bound to a certificate. Returns the count.
 
@@ -576,7 +572,6 @@ async def revoke_sessions_for_certificate(
     record shows the sessions closing at revocation time rather than whenever
     each browser happened to poll next.
     """
-    now = now or dt.datetime.now(dt.UTC)
     result = await session.execute(
         update(PortalSession)
         .where(

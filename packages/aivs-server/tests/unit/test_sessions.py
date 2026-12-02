@@ -94,6 +94,7 @@ async def test_correct_credentials_authenticate(secret_box, session, operator_se
         password=PASSWORD,
         totp_code=current_code(secret),
         org_id=org.id,
+        now=dt.datetime.now(dt.UTC),
     )
     assert result.id == operator.id
 
@@ -115,6 +116,7 @@ async def test_both_factors_are_required(
             password=password,
             totp_code=current_code(secret) if use_valid_code else "000000",
             org_id=org.id,
+            now=dt.datetime.now(dt.UTC),
         )
 
 
@@ -138,6 +140,7 @@ async def test_a_credential_from_another_orgs_path_is_refused(
             password=PASSWORD,
             totp_code=current_code(secret),
             org_id=other.id,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "operator_org_mismatch"
 
@@ -152,6 +155,7 @@ async def test_an_unknown_address_is_refused(secret_box, session, operator_setup
             password=PASSWORD,
             totp_code=current_code(secret),
             org_id=org.id,
+            now=dt.datetime.now(dt.UTC),
         )
 
 
@@ -168,6 +172,7 @@ async def test_an_inactive_operator_is_refused(secret_box, session, operator_set
             password=PASSWORD,
             totp_code=current_code(secret),
             org_id=org.id,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "operator_inactive"
 
@@ -185,6 +190,7 @@ async def test_repeated_failures_lock_the_operator_out(secret_box, session, oper
                 password="wrong",
                 totp_code="000000",
                 org_id=org.id,
+                now=dt.datetime.now(dt.UTC),
             )
 
     with pytest.raises(SessionRejectedError) as caught:
@@ -195,6 +201,7 @@ async def test_repeated_failures_lock_the_operator_out(secret_box, session, oper
             password=PASSWORD,
             totp_code=current_code(secret),
             org_id=org.id,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "operator_locked"
 
@@ -210,6 +217,7 @@ async def test_a_successful_login_clears_the_failure_count(secret_box, session, 
             password="wrong",
             totp_code="000000",
             org_id=org.id,
+            now=dt.datetime.now(dt.UTC),
         )
 
     await authenticate_operator(
@@ -219,6 +227,7 @@ async def test_a_successful_login_clears_the_failure_count(secret_box, session, 
         password=PASSWORD,
         totp_code=current_code(secret),
         org_id=org.id,
+        now=dt.datetime.now(dt.UTC),
     )
     await session.refresh(operator)
     assert operator.failed_login_count == 0
@@ -235,6 +244,7 @@ async def test_a_session_resumes_with_the_bound_certificate(session, settings, o
         settings,
         operator=operator,
         cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     ctx, _csrf_hash = await resolve_session(
@@ -242,6 +252,7 @@ async def test_a_session_resumes_with_the_bound_certificate(session, settings, o
         settings,
         token=established.token,
         cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
     assert ctx.operator_id == operator.id
     assert ctx.auth_method is AuthMethod.PORTAL_SESSION
@@ -262,6 +273,7 @@ async def test_a_session_cookie_is_useless_from_another_certificate_path(
         settings,
         operator=operator,
         cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     _other_pem, other_fingerprint, _cert = ca.issue("somewhere-else")
@@ -271,6 +283,7 @@ async def test_a_session_cookie_is_useless_from_another_certificate_path(
             settings,
             token=established.token,
             cert_fingerprint=other_fingerprint,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "session_certificate_mismatch"
 
@@ -282,10 +295,17 @@ async def test_a_session_cookie_is_useless_with_no_certificate(session, settings
         settings,
         operator=operator,
         cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     with pytest.raises(SessionRejectedError):
-        await resolve_session(session, settings, token=established.token, cert_fingerprint=None)
+        await resolve_session(
+            session,
+            settings,
+            token=established.token,
+            cert_fingerprint=None,
+            now=dt.datetime.now(dt.UTC),
+        )
 
 
 @pytest.mark.requirement("NFR-S2")
@@ -302,6 +322,7 @@ async def test_revoking_the_certificate_ends_the_humans_sessions(session, settin
         settings,
         operator=operator,
         cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     certificate.status = CertStatus.REVOKED
@@ -314,6 +335,7 @@ async def test_revoking_the_certificate_ends_the_humans_sessions(session, settin
             settings,
             token=established.token,
             cert_fingerprint=certificate.fingerprint_sha256,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "session_certificate_revoked"
 
@@ -321,14 +343,22 @@ async def test_revoking_the_certificate_ends_the_humans_sessions(session, settin
 async def test_bulk_revocation_closes_every_bound_session(session, settings, operator_setup):
     _org, operator, _secret, certificate, _pem = operator_setup
     first = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
     second = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     closed = await revoke_sessions_for_certificate(
-        session, fingerprint=certificate.fingerprint_sha256
+        session, fingerprint=certificate.fingerprint_sha256, now=dt.datetime.now(dt.UTC)
     )
     await session.commit()
     assert closed == 2
@@ -340,6 +370,7 @@ async def test_bulk_revocation_closes_every_bound_session(session, settings, ope
                 settings,
                 token=established.token,
                 cert_fingerprint=certificate.fingerprint_sha256,
+                now=dt.datetime.now(dt.UTC),
             )
 
 
@@ -349,14 +380,22 @@ async def test_bulk_revocation_closes_every_bound_session(session, settings, ope
 async def test_an_unknown_token_is_refused(session, settings, operator_setup):
     with pytest.raises(SessionRejectedError):
         await resolve_session(
-            session, settings, token="not-a-real-token", cert_fingerprint="a" * 64
+            session,
+            settings,
+            token="not-a-real-token",
+            cert_fingerprint="a" * 64,
+            now=dt.datetime.now(dt.UTC),
         )
 
 
 async def test_an_expired_session_is_refused(session, settings, operator_setup):
     _org, operator, _secret, certificate, _pem = operator_setup
     established = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     row = (await session.execute(select(PortalSession))).scalar_one()
@@ -369,6 +408,7 @@ async def test_an_expired_session_is_refused(session, settings, operator_setup):
             settings,
             token=established.token,
             cert_fingerprint=certificate.fingerprint_sha256,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "session_expired"
 
@@ -381,7 +421,11 @@ async def test_an_idle_session_is_refused(session, settings, operator_setup):
     """
     _org, operator, _secret, certificate, _pem = operator_setup
     established = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     row = (await session.execute(select(PortalSession))).scalar_one()
@@ -396,6 +440,7 @@ async def test_an_idle_session_is_refused(session, settings, operator_setup):
             settings,
             token=established.token,
             cert_fingerprint=certificate.fingerprint_sha256,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "session_idle_timeout"
 
@@ -404,10 +449,14 @@ async def test_an_idle_session_is_refused(session, settings, operator_setup):
 async def test_logout_revokes_the_session(session, settings, operator_setup):
     _org, operator, _secret, certificate, _pem = operator_setup
     established = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
-    await revoke_session(session, token=established.token)
+    await revoke_session(session, token=established.token, now=dt.datetime.now(dt.UTC))
 
     with pytest.raises(SessionRejectedError) as caught:
         await resolve_session(
@@ -415,6 +464,7 @@ async def test_logout_revokes_the_session(session, settings, operator_setup):
             settings,
             token=established.token,
             cert_fingerprint=certificate.fingerprint_sha256,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "session_revoked"
 
@@ -422,7 +472,11 @@ async def test_logout_revokes_the_session(session, settings, operator_setup):
 async def test_suspending_the_org_ends_its_sessions(session, settings, operator_setup):
     org, operator, _secret, certificate, _pem = operator_setup
     established = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     org.status = OrgStatus.SUSPENDED
@@ -434,6 +488,7 @@ async def test_suspending_the_org_ends_its_sessions(session, settings, operator_
             settings,
             token=established.token,
             cert_fingerprint=certificate.fingerprint_sha256,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "org_inactive"
 
@@ -442,10 +497,18 @@ async def test_each_login_mints_a_fresh_token(session, settings, operator_setup)
     """A session fixed before login must not survive it."""
     _org, operator, _secret, certificate, _pem = operator_setup
     first = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
     second = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
     assert first.token != second.token
     assert first.csrf_token != second.csrf_token
@@ -621,6 +684,7 @@ async def test_concurrent_failures_all_count_against_the_lockout(
                     password="wrong-password-entirely",
                     totp_code="000000",
                     org_id=org.id,
+                    now=dt.datetime.now(dt.UTC),
                 )
 
     await asyncio.gather(*(one_attempt() for _ in range(attempts)))
@@ -661,6 +725,7 @@ async def test_an_unopenable_seed_is_a_server_fault_not_a_failed_login(
                 password=PASSWORD,
                 totp_code=current_code(secret),
                 org_id=org.id,
+                now=dt.datetime.now(dt.UTC),
             )
         assert caught.value.reason == "totp_seed_unavailable"
 
@@ -675,6 +740,7 @@ async def test_an_unopenable_seed_is_a_server_fault_not_a_failed_login(
         password=PASSWORD,
         totp_code=current_code(secret),
         org_id=org.id,
+        now=dt.datetime.now(dt.UTC),
     )
     assert recovered.id == operator.id
 
@@ -698,6 +764,7 @@ async def test_a_wrong_password_still_counts_when_the_seed_cannot_be_opened(
             password="a wrong guess",
             totp_code="000000",
             org_id=org.id,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "bad_credentials"
     await session.refresh(operator)
@@ -713,10 +780,18 @@ async def test_a_session_on_an_expired_registration_is_refused(session, settings
     """
     _org, operator, _secret, certificate, _pem = operator_setup
     established = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
     assert await resolve_session(
-        session, settings, token=established.token, cert_fingerprint=certificate.fingerprint_sha256
+        session,
+        settings,
+        token=established.token,
+        cert_fingerprint=certificate.fingerprint_sha256,
+        now=dt.datetime.now(dt.UTC),
     )
 
     certificate.not_after = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1)
@@ -728,5 +803,6 @@ async def test_a_session_on_an_expired_registration_is_refused(session, settings
             settings,
             token=established.token,
             cert_fingerprint=certificate.fingerprint_sha256,
+            now=dt.datetime.now(dt.UTC),
         )
     assert caught.value.reason == "session_certificate_expired"

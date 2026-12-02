@@ -13,6 +13,7 @@ sit side by side, so a pass cannot come from the route simply being broken.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 
 import pytest
@@ -212,7 +213,7 @@ async def test_a_signed_out_session_stops_working_as_a_bearer(
     before = await client.get(f"{API}/submissions/{submitted}", headers=editor)
 
     token = editor["authorization"].removeprefix("Bearer ")
-    await revoke_session(session, token=token)
+    await revoke_session(session, token=token, now=dt.datetime.now(dt.UTC))
     await session.commit()
     after = await client.get(f"{API}/submissions/{submitted}", headers=editor)
 

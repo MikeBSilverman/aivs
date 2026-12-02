@@ -477,6 +477,7 @@ async def test_a_webhook_deleted_mid_distribution_is_skipped_not_a_failure(
             submission_id=submission.id,
             circle_ids=[circle.id],
             visible_at=dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1),
+            now=dt.datetime.now(dt.UTC),
         )
         await distributing.commit()
         return queued

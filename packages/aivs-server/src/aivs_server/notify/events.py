@@ -116,7 +116,7 @@ async def queue_visibility_notifications(
     submission_id: uuid.UUID,
     circle_ids: list[uuid.UUID],
     visible_at: dt.datetime,
-    now: dt.datetime | None = None,
+    now: dt.datetime,
 ) -> int:
     """Queue a contentless notification for every member entitled to one.
 
@@ -136,7 +136,6 @@ async def queue_visibility_notifications(
     owns the transaction, so the promise to notify lands atomically with the
     change that created it.
     """
-    now = now or dt.datetime.now(dt.UTC)
     if not circle_ids or visible_at > now:
         # Nothing to announce yet. An embargoed distribution is notified when
         # the embargo releases, not when the rows are written.

@@ -108,6 +108,7 @@ async def sign_in_with_password(
             totp_code=totp_code,
             org_id=org_id,
             secret_box=secret_box,
+            now=dt.datetime.now(dt.UTC),
         )
         return await establish_session(
             session,
@@ -116,13 +117,14 @@ async def sign_in_with_password(
             cert_fingerprint=cert_fingerprint,
             source_ip=source_ip,
             user_agent=user_agent,
+            now=dt.datetime.now(dt.UTC),
         )
 
 
 async def sign_out(token: str) -> None:
     """End the session ``token`` names. Idempotent."""
     async with authentication_session() as session:
-        await revoke_session(session, token=token)
+        await revoke_session(session, token=token, now=dt.datetime.now(dt.UTC))
 
 
 async def sign_in_federated(
@@ -167,7 +169,9 @@ async def close_sessions_for_certificate(fingerprint: str) -> int:
     and ``resolve_session`` refuses a revoked certificate's sessions anyway.
     """
     async with authentication_session() as session:
-        closed = await revoke_sessions_for_certificate(session, fingerprint=fingerprint)
+        closed = await revoke_sessions_for_certificate(
+            session, fingerprint=fingerprint, now=dt.datetime.now(dt.UTC)
+        )
         await session.commit()
         return closed
 

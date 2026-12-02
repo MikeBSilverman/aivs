@@ -65,6 +65,7 @@ async def test_a_fresh_instance_gets_an_isac_a_certificate_and_an_operator_who_c
         totp_code=pyotp.TOTP(result.totp_seed).now(),
         org_id=result.organisation_id,
         secret_box=SecretBox.from_settings(settings),
+        now=dt.datetime.now(dt.UTC),
     )
     assert set(signed_in.roles) == set(EDITOR_AND_ADMIN)
 

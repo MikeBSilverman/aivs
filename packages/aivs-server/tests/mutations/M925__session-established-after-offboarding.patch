@@ -6,10 +6,10 @@ Expect red: packages/aivs-server/tests/unit/test_offboarding_races.py::test_a_lo
 diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
 --- a/packages/aivs-server/src/aivs_server/auth/sessions.py
 +++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
-@@ -238,7 +238,7 @@ async def establish_session(
+@@ -243,7 +243,7 @@ async def establish_session(
+     independent factors, and a session created without one would be a cookie
      that authenticates on its own.
      """
-     now = now or dt.datetime.now(dt.UTC)
 -    if not await org_still_active(session, operator.org_id):
 +    if False:
          # Credentials checked while active; offboarded or cut off since.

@@ -365,7 +365,7 @@ async def _sweep_embargoes() -> None:
 
 async def _dispatch_webhooks(settings: Settings) -> None:
     async with session_scope() as session:
-        await dispatch_pending(session, settings)
+        await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC))
 
 
 async def _send_digests(settings: Settings) -> None:
@@ -383,7 +383,7 @@ async def _send_digests(settings: Settings) -> None:
 
 async def _dispatch_email(settings: Settings) -> None:
     async with session_scope() as session:
-        await dispatch_pending_email(session, settings)
+        await dispatch_pending_email(session, settings, now=dt.datetime.now(dt.UTC))
 
 
 async def _run_detections(settings: Settings) -> None:

@@ -65,12 +65,11 @@ def send_email(settings: Settings, *, recipient: str, subject: str, body: str) -
 
 
 async def dispatch_pending_email(
-    session: AsyncSession, settings: Settings, *, now: dt.datetime | None = None
+    session: AsyncSession, settings: Settings, *, now: dt.datetime
 ) -> int:
     """Attempt every digest email that is due. Returns the number sent. Commits once."""
     if settings.smtp_host is None or await publication_paused(session):
         return 0
-    now = now or dt.datetime.now(dt.UTC)
     due = (
         await session.scalars(
             select(EmailDelivery)

@@ -144,6 +144,7 @@ async def test_a_login_in_flight_gets_no_session_after_offboarding(
             settings,
             operator=operator,
             cert_fingerprint=certificate.fingerprint(hashes.SHA256()).hex(),
+            now=dt.datetime.now(dt.UTC),
         )
     await session.rollback()
     assert sessions_before >= 1, "the world's analyst signed in before"

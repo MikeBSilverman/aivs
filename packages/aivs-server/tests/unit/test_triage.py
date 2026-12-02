@@ -8,6 +8,7 @@ rows. The routes are pairs: the role that may, beside the one that may not.
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import uuid
 from pathlib import Path
 
@@ -202,7 +203,11 @@ async def test_the_review_page_shows_priority_assignee_and_what_ssvc_needs(
     operator, _seed = await make_operator(isac_org, roles=(OperatorRole.ISAC_ANALYST,))
     fingerprint = x509.load_pem_x509_certificate(pem.encode()).fingerprint(hashes.SHA256()).hex()
     established = await establish_session(
-        session, settings, operator=operator, cert_fingerprint=fingerprint
+        session,
+        settings,
+        operator=operator,
+        cert_fingerprint=fingerprint,
+        now=dt.datetime.now(dt.UTC),
     )
     await session.commit()
 

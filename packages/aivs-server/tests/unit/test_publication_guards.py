@@ -197,6 +197,7 @@ async def test_only_organisations_that_can_read_it_are_notified(
         submission_id=submission.id,
         circle_ids=[circle.id],
         visible_at=dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1),
+        now=dt.datetime.now(dt.UTC),
     )
     await session.commit()
 
@@ -223,6 +224,7 @@ async def test_a_deactivated_circle_notifies_nobody(
         submission_id=submission.id,
         circle_ids=[circle.id],
         visible_at=dt.datetime.now(dt.UTC) - dt.timedelta(seconds=1),
+        now=dt.datetime.now(dt.UTC),
     )
 
     assert queued == 0
@@ -261,9 +263,9 @@ async def test_a_pause_holds_members_deliveries_but_not_the_isacs(
     await session.commit()
     await _pause(session)
 
-    sent_while_paused = await dispatch_pending(session, settings)
+    sent_while_paused = await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC))
     await _pause(session, paused=False)
-    sent_after = await dispatch_pending(session, settings)
+    sent_after = await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC))
 
     assert sent_while_paused == 1
     assert sent_after == 1

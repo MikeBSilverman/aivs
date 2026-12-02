@@ -999,6 +999,7 @@ async def human_headers(session: AsyncSession, settings: Settings):
             settings,
             operator=operator,
             cert_fingerprint=certificate.fingerprint(hashes.SHA256()).hex(),
+            now=dt.datetime.now(dt.UTC),
         )
         await session.commit()
         return {**proxy_headers(pem), "authorization": f"Bearer {established.token}"}

@@ -41,7 +41,7 @@ async def record_retrievals(
     submission_ids: Iterable[uuid.UUID],
     via: AckVia,
     actor_ref: str | None,
-    now: dt.datetime | None = None,
+    now: dt.datetime,
 ) -> None:
     """Record that ``org_id`` retrieved content from the given submissions.
 
@@ -54,7 +54,6 @@ async def record_retrievals(
     if not unique_ids:
         return
 
-    now = now or dt.datetime.now(dt.UTC)
     today = now.date()
 
     rows = [

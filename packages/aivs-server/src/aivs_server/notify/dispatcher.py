@@ -77,15 +77,12 @@ def _next_attempt_delay(attempts: int) -> dt.timedelta:
     return dt.timedelta(seconds=seconds)
 
 
-async def dispatch_pending(
-    session: AsyncSession, settings: Settings, *, now: dt.datetime | None = None
-) -> int:
+async def dispatch_pending(session: AsyncSession, settings: Settings, *, now: dt.datetime) -> int:
     """Attempt every notification that is due. Returns the number delivered.
 
     Commits once at the end: the outcomes of one batch land together, and a
     delivery that was attempted is never left looking un-attempted.
     """
-    now = now or dt.datetime.now(dt.UTC)
     # While paused, members' deliveries are held, not dropped: a pause means
     # members are told nothing exists, and their queue resumes with
     # distribution. The ISAC's own endpoints still hear -- among other things,

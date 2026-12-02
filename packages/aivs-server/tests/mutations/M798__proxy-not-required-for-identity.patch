@@ -7,10 +7,10 @@ Expect red: packages/aivs-server/tests/authz_matrix/test_principal_matrix.py::te
 diff --git a/packages/aivs-server/src/aivs_server/auth/mtls.py b/packages/aivs-server/src/aivs_server/auth/mtls.py
 --- a/packages/aivs-server/src/aivs_server/auth/mtls.py
 +++ b/packages/aivs-server/src/aivs_server/auth/mtls.py
-@@ -283,7 +283,6 @@ def extract_client_certificate(
+@@ -282,7 +282,6 @@ def extract_client_certificate(
+     :class:`CertificateRejectedError` for every failure mode; callers translate that
+     into a 401 without echoing the reason.
      """
-     now = now or dt.datetime.now(dt.UTC)
- 
 -    _require_trusted_proxy(settings, peer_ip, headers.get(settings.header_proxy_auth))
  
      verify = headers.get(settings.header_client_verify, "").strip().upper()

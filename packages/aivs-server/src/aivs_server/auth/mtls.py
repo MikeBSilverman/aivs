@@ -273,7 +273,8 @@ def extract_client_certificate(
     settings: Settings,
     headers: dict[str, str],
     peer_ip: str | None,
-    now: dt.datetime | None = None,
+    *,
+    now: dt.datetime,
 ) -> ClientCertificateIdentity:
     """Return the verified client certificate identity for a request.
 
@@ -281,8 +282,6 @@ def extract_client_certificate(
     :class:`CertificateRejectedError` for every failure mode; callers translate that
     into a 401 without echoing the reason.
     """
-    now = now or dt.datetime.now(dt.UTC)
-
     _require_trusted_proxy(settings, peer_ip, headers.get(settings.header_proxy_auth))
 
     verify = headers.get(settings.header_client_verify, "").strip().upper()

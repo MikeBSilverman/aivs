@@ -78,7 +78,7 @@ async def test_a_successful_delivery_is_recorded_once(session, settings, queued,
     _webhook, delivery = await queued()
     endpoint = member_endpoint(StubEndpoint(status_code=204))
 
-    assert await dispatch_pending(session, settings) == 1
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 1
 
     await session.refresh(delivery)
     assert delivery.delivered_at is not None
@@ -87,7 +87,7 @@ async def test_a_successful_delivery_is_recorded_once(session, settings, queued,
     assert len(endpoint.requests) == 1
 
     # A delivered notification is not sent again on the next pass.
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
     assert len(endpoint.requests) == 1
 
 
@@ -99,12 +99,12 @@ async def test_the_automations_deliveries_wait_until_the_instance_offers_them(
     endpoint = member_endpoint(StubEndpoint(status_code=204))
     assert settings.automation_webhooks_enabled is False
 
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
     await session.refresh(delivery)
     assert (delivery.attempts, delivery.delivered_at) == (0, None)  # held, not spent
 
     offered = settings.model_copy(update={"automation_webhooks_enabled": True})
-    assert await dispatch_pending(session, offered) == 1
+    assert await dispatch_pending(session, offered, now=dt.datetime.now(dt.UTC)) == 1
     assert len(endpoint.requests) == 1
 
 
@@ -119,7 +119,7 @@ async def test_the_payload_is_signed_and_the_host_is_preserved(
     _webhook, _delivery = await queued()
     endpoint = member_endpoint(StubEndpoint(status_code=200))
 
-    await dispatch_pending(session, settings)
+    await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC))
 
     request = endpoint.requests[0]
     assert request.headers["x-aivs-signature"].startswith("v1=")
@@ -135,7 +135,7 @@ async def test_a_failing_endpoint_is_retried_with_backoff(
     _webhook, delivery = await queued()
     member_endpoint(StubEndpoint(status_code=503))
 
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
 
     await session.refresh(delivery)
     assert delivery.delivered_at is None
@@ -144,7 +144,7 @@ async def test_a_failing_endpoint_is_retried_with_backoff(
     assert delivery.next_attempt_at is not None, "backed off rather than spun on"
 
     # Not due yet, so a pass right now does nothing.
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
     await session.refresh(delivery)
     assert delivery.attempts == 1
 
@@ -156,7 +156,7 @@ async def test_a_connection_failure_is_recorded_not_raised(
     _webhook, delivery = await queued()
     member_endpoint(StubEndpoint(raises=httpx.ConnectError("refused")))
 
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
 
     await session.refresh(delivery)
     assert delivery.error == "ConnectError"
@@ -191,7 +191,7 @@ async def test_an_unroutable_target_is_spent_immediately(
     _webhook, delivery = await queued(url="https://127.0.0.1/hook")
     endpoint = member_endpoint(StubEndpoint(status_code=204))
 
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
 
     await session.refresh(delivery)
     assert delivery.delivered_at is None
@@ -209,7 +209,7 @@ async def test_a_deactivated_webhook_is_not_delivered_to(
     webhook.is_active = False
     await session.commit()
 
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
     assert endpoint.requests == []
 
 
@@ -223,7 +223,7 @@ def test_backoff_grows_and_is_capped():
 
 async def test_nothing_due_is_a_cheap_no_op(session, settings, member_endpoint):
     endpoint = member_endpoint(StubEndpoint(status_code=204))
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
     assert endpoint.requests == []
 
 
@@ -233,7 +233,7 @@ async def test_a_delivery_for_a_removed_webhook_is_ignored(session, settings, qu
     await session.delete(webhook)
     await session.commit()
 
-    assert await dispatch_pending(session, settings) == 0
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 0
     remaining = (await session.execute(select(WebhookDelivery))).scalars().all()
     assert remaining == [], "cascade removes the deliveries with the registration"
 
@@ -330,7 +330,7 @@ async def test_the_signature_verifies_against_the_secret_the_member_was_given(
     await session.commit()
 
     endpoint = member_endpoint(StubEndpoint(status_code=204))
-    assert await dispatch_pending(session, settings) == 1
+    assert await dispatch_pending(session, settings, now=dt.datetime.now(dt.UTC)) == 1
 
     request = endpoint.requests[0]
     expected = sign_payload(

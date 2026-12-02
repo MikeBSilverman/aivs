@@ -6,12 +6,12 @@ Expect red: packages/aivs-server/tests/unit/test_digest_email.py::test_nothing_i
 diff --git a/packages/aivs-server/src/aivs_server/notify/email.py b/packages/aivs-server/src/aivs_server/notify/email.py
 --- a/packages/aivs-server/src/aivs_server/notify/email.py
 +++ b/packages/aivs-server/src/aivs_server/notify/email.py
-@@ -68,7 +68,7 @@
-     session: AsyncSession, settings: Settings, *, now: dt.datetime | None = None
+@@ -68,7 +68,7 @@ async def dispatch_pending_email(
+     session: AsyncSession, settings: Settings, *, now: dt.datetime
  ) -> int:
      """Attempt every digest email that is due. Returns the number sent. Commits once."""
 -    if settings.smtp_host is None or await publication_paused(session):
 +    if settings.smtp_host is None:
          return 0
-     now = now or dt.datetime.now(dt.UTC)
      due = (
+         await session.scalars(

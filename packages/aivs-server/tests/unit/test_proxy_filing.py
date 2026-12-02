@@ -348,6 +348,7 @@ async def _signed_in(client, session, settings, world) -> str:
         settings,
         operator=world.member.operator,
         cert_fingerprint=certificate.fingerprint(hashes.SHA256()).hex(),
+        now=dt.datetime.now(dt.UTC),
     )
     await session.commit()
     client.cookies.set(settings.session_cookie_name, established.token)

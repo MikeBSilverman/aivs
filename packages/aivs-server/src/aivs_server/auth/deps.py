@@ -179,7 +179,9 @@ def request_certificate(request: Request, settings: Settings) -> ClientCertifica
     with its shared secret and a certificate that passes every check in
     ``auth.mtls``.
     """
-    return extract_client_certificate(settings, _request_headers(request), _client_ip(request))
+    return extract_client_certificate(
+        settings, _request_headers(request), _client_ip(request), now=dt.datetime.now(dt.UTC)
+    )
 
 
 def request_certificate_fingerprint(request: Request, settings: Settings) -> str | None:
@@ -215,6 +217,7 @@ async def resolve_request_session(
         cert_fingerprint=cert_fingerprint,
         request_id=request.scope.get("aivs_request_id", ""),
         source_ip=request_source_ip(request, settings),
+        now=dt.datetime.now(dt.UTC),
     )
 
 

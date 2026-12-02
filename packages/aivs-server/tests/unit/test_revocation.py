@@ -300,6 +300,7 @@ async def test_an_editor_revokes_from_the_portal_and_a_failure_says_why(
         settings,
         operator=editor,
         cert_fingerprint=certificate.fingerprint(hashes.SHA256()).hex(),
+        now=dt.datetime.now(dt.UTC),
     )
     await session.commit()
     client.cookies.set(settings.session_cookie_name, established.token)

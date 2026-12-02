@@ -206,6 +206,7 @@ async def _session_credentials(
         f.settings,
         operator=operator,
         cert_fingerprint=certificate.fingerprint(hashes.SHA256()).hex(),
+        now=dt.datetime.now(dt.UTC),
     )
     await f.session.commit()
     proxy = proxy_headers(pem)

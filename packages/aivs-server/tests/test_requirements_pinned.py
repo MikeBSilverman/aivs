@@ -59,6 +59,11 @@ _CENSUS_PLUGIN = textwrap.dedent(
         if any(True for _ in item.iter_markers("xfail")):
             return False
         for marker in item.iter_markers("skipif"):
+            # Skipped only for want of an end-to-end stack: the e2e workflow
+            # brings one up and runs every such test on each push, so the row
+            # is still held by a test that runs (NFR-A1, NFR-A4 have no other).
+            if marker.kwargs.get("reason", "").startswith("no end-to-end stack"):
+                continue
             if not marker.args or marker.args[0]:
                 return False
         return True

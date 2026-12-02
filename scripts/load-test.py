@@ -55,9 +55,9 @@ from aivs_server.db.models import (
     Organization,
     StixObject,
     Submission,
-    SubmissionFiler,
     TaxiiCollection,
 )
+from aivs_server.services.attribution import FilingRecord, owner_tokens_for, record_filing
 from aivs_server.services.distribution import distribute_submission
 from aivs_server.services.indexing import intel_index_fields
 from aivs_server.services.search import SearchTerms, search_visible
@@ -196,21 +196,32 @@ async def _community(session: AsyncSession, joined: dt.datetime) -> list[Circle]
     return circles
 
 
-def _submission_rows(
-    key: AttributionKey, filer: Organization, moment: dt.datetime, number: int
-) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
-    submission_id = uuid.uuid4()
-    submission = {
-        "id": submission_id,
-        "owner_tag": key.owner_tag(filer.id, submission_id),
-        "state": SubmissionState.DISTRIBUTED,
-        "tlp": TLP.AMBER,
-        "discovery_scope": DiscoveryScope.OWN_PRODUCT,
-        "title": f"Advisory {number}",
-        "distributed_at": moment,
-    }
-    filing = {"submission_id": submission_id, "org_id": filer.id}
-    objects = [
+async def _file(
+    session: AsyncSession,
+    key: AttributionKey,
+    filer: Organization,
+    moment: dt.datetime,
+    number: int,
+    *,
+    state: SubmissionState,
+) -> tuple[Submission, list[dict[str, Any]]]:
+    """File one advisory through the attribution module's own writer; its objects' rows.
+
+    ``record_filing`` tags the submission and records its filer: the script never
+    writes who filed what itself (``test_attribution_boundary``).
+    """
+    submission = Submission(
+        state=state,
+        tlp=TLP.AMBER,
+        discovery_scope=DiscoveryScope.OWN_PRODUCT,
+        title=f"Advisory {number}",
+        distributed_at=moment if state is SubmissionState.DISTRIBUTED else None,
+    )
+    filing = FilingRecord(org_id=filer.id, created_by=None, proxy_editor=None, proxy_consent=None)
+    await record_filing(session, key, submission, filing)
+    objects = advisory(number, moment)
+    tokens = owner_tokens_for(key, filer.id, (obj["id"] for obj in objects), owner_is_isac=False)
+    rows = [
         {
             "id": uuid.uuid4(),
             "stix_id": obj["id"],
@@ -218,15 +229,15 @@ def _submission_rows(
             "spec_version": "2.1",
             "created": moment,
             "modified": moment,
-            "submission_id": submission_id,
+            "submission_id": submission.id,
             "raw": obj,
-            "owner_token": key.owner_token(filer.id, obj["id"]),
+            "owner_token": tokens[obj["id"]],
             "name": obj.get("name"),
             **intel_index_fields(obj),
         }
-        for obj in advisory(number, moment)
+        for obj in objects
     ]
-    return submission, filing, objects
+    return submission, rows
 
 
 async def seed(database_url: str, *, years: int, scale: float) -> None:
@@ -253,7 +264,9 @@ async def seed(database_url: str, *, years: int, scale: float) -> None:
         # A bulk load leaves the planner without statistics, and every page
         # then takes the slow plan until autovacuum catches up (1% scale: about
         # a second a page before, 3 ms after).
+        # Statistics are written transactionally: uncommitted, they are lost.
         await session.execute(text("ANALYZE"))
+        await session.commit()
     await engine.dispose()
 
 
@@ -267,32 +280,31 @@ async def _seed_batch(
     numbers: range,
 ) -> None:
     span = (now - start).total_seconds()
-    submissions: list[dict[str, Any]] = []
-    filings: list[dict[str, Any]] = []
     objects: list[dict[str, Any]] = []
     distributions: list[dict[str, Any]] = []
     for number in numbers:
         moment = truncate_to_taxii_precision(
             start + dt.timedelta(seconds=span * number / max(numbers.stop, 1))
         )
-        submission, filing, rows = _submission_rows(
-            key, members[number % len(members)], moment, number
+        submission, rows = await _file(
+            session,
+            key,
+            members[number % len(members)],
+            moment,
+            number,
+            state=SubmissionState.DISTRIBUTED,
         )
-        submissions.append(submission)
-        filings.append(filing)
         objects.extend(rows)
         for circle in (circles[0], circles[1 + number % SECTOR_CIRCLES]):
             distributions.extend(
                 {
                     "stix_object_id": row["id"],
                     "circle_id": circle.id,
-                    "submission_id": submission["id"],
+                    "submission_id": submission.id,
                     "date_added": moment,
                 }
                 for row in rows
             )
-    await session.execute(insert(Submission), submissions)
-    await session.execute(insert(SubmissionFiler), filings)
     await session.execute(insert(StixObject), objects)
     await session.execute(insert(Distribution), distributions)
     await session.commit()
@@ -409,13 +421,12 @@ async def _distributions(session: AsyncSession) -> list[float]:
     timings = []
     for number in range(10):
         moment = dt.datetime.now(dt.UTC)
-        submission, filing, rows = _submission_rows(key, filer, moment, 10_000_000 + number)
-        submission["state"] = SubmissionState.VALIDATED
-        await session.execute(insert(Submission), [submission])
-        await session.execute(insert(SubmissionFiler), [filing])
+        submission, rows = await _file(
+            session, key, filer, moment, 10_000_000 + number, state=SubmissionState.VALIDATED
+        )
         await session.execute(insert(StixObject), rows)
         await session.commit()
-        loaded = await session.get(Submission, submission["id"], with_for_update=True)
+        loaded = await session.get(Submission, submission.id, with_for_update=True)
         if loaded is None:
             msg = "the submission just written is gone"
             raise SystemExit(msg)

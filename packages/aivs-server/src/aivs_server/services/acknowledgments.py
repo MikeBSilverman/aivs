@@ -88,7 +88,14 @@ async def assert_receipt(
         # Already asserted today through this channel. A collector retrying
         # after a timeout should not see a failure for something it recorded.
         await session.rollback()
-        return await _todays(session, ctx.org_id, submission_id, ack_type, via, now)
+        return await _todays(
+            session,
+            org_id=ctx.org_id,
+            submission_id=submission_id,
+            ack_type=ack_type,
+            via=via,
+            now=now,
+        )
     await session.refresh(acknowledgment)
     return acknowledgment
 
@@ -133,6 +140,7 @@ async def _require_assertable(
 
 async def _todays(
     session: AsyncSession,
+    *,
     org_id: uuid.UUID,
     submission_id: uuid.UUID,
     ack_type: AckType,

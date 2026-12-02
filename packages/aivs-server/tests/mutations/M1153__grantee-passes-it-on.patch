@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_grantee_ca
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -568,8 +568,6 @@
+@@ -629,8 +629,6 @@ async def grant_access(
          document, _held = await _visible(
              db, ctx, document_id, at_least=DocumentPermission.EDIT, now=now, for_update=True
          )
@@ -14,4 +14,4 @@ diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packag
 -            raise DocumentNotFoundError
          _require_open(document)
          named = await _named(
-             db, document.owner_org_id, principal, principal_id, sharing_code, lookup
+             db,

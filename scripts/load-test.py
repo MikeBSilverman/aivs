@@ -259,7 +259,13 @@ async def seed(database_url: str, *, years: int, scale: float) -> None:
         )
         for first in range(0, total, BATCH):
             await _seed_batch(
-                session, key, members, circles, start, now, range(first, min(first + BATCH, total))
+                session,
+                key=key,
+                members=members,
+                circles=circles,
+                start=start,
+                now=now,
+                numbers=range(first, min(first + BATCH, total)),
             )
             print(f"  {min(first + BATCH, total)}/{total} advisories")  # noqa: T201 - progress
         # A bulk load leaves the planner without statistics, and every page
@@ -273,6 +279,7 @@ async def seed(database_url: str, *, years: int, scale: float) -> None:
 
 async def _seed_batch(
     session: AsyncSession,
+    *,
     key: AttributionKey,
     members: Sequence[Organization],
     circles: Sequence[Circle],

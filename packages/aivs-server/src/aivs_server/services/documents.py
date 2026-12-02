@@ -467,7 +467,14 @@ async def create_document(
         )
         await db.flush()
         content = SecretBox(active=dek, algorithm=box.algorithm)
-        _add_version(db, content, document_id, 1, _bounded(body, MAX_BODY_CHARS, "body"), author)
+        _add_version(
+            db,
+            content,
+            document_id=document_id,
+            number=1,
+            body=_bounded(body, MAX_BODY_CHARS, "body"),
+            author=author,
+        )
         await _audit(db, ctx, AuditAction.DOCUMENT_CREATED, document_id, {"tlp": tlp.value})
     return document_id
 
@@ -475,6 +482,7 @@ async def create_document(
 def _add_version(
     db: AsyncSession,
     content: SecretBox,
+    *,
     document_id: uuid.UUID,
     number: int,
     body: str,
@@ -518,10 +526,10 @@ async def save_version(
         _add_version(
             db,
             _content_box(box, document),
-            document_id,
-            number,
-            _bounded(body, MAX_BODY_CHARS, "body"),
-            author,
+            document_id=document_id,
+            number=number,
+            body=_bounded(body, MAX_BODY_CHARS, "body"),
+            author=author,
         )
         document.version += 1
         document.updated_at = now
@@ -625,7 +633,12 @@ async def grant_access(
             raise DocumentNotFoundError
         _require_open(document)
         named = await _named(
-            db, document.owner_org_id, principal, principal_id, sharing_code, lookup
+            db,
+            owner_org_id=document.owner_org_id,
+            principal=principal,
+            principal_id=principal_id,
+            sharing_code=sharing_code,
+            lookup=lookup,
         )
         if named is None or not await _may_name(db, document.owner_org_id, principal, named):
             raise DocumentNotFoundError
@@ -651,6 +664,7 @@ async def grant_access(
 
 async def _named(
     db: AsyncSession,
+    *,
     owner_org_id: uuid.UUID,
     principal: GrantPrincipal,
     principal_id: uuid.UUID | None,

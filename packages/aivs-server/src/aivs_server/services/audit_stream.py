@@ -386,15 +386,17 @@ async def audit_events(
     start = after or genesis("audit", scope)
     if scope is not None:
         own = and_(_served_rows(), AuditLog.org_id == scope)
-        rows = await _rows(session, AuditLog, own, start, int(start.row_key), limit)
+        rows = await _rows(
+            session, AuditLog, in_scope=own, after=start, after_key=int(start.row_key), limit=limit
+        )
         return _chained(rows, start, _member_event)
     rows = await _rows(
         session,
         AuditLog,
-        _served_rows(),
-        start,
-        int(start.row_key),
-        limit,
+        in_scope=_served_rows(),
+        after=start,
+        after_key=int(start.row_key),
+        limit=limit,
         columns=(_isac_row(), _in_content_transaction()),
     )
     return _chained(rows, start, _instance_event)
@@ -406,7 +408,14 @@ async def receipt_events(
     """Receipts in commit order: the instance's, or one organisation's own."""
     in_scope = Acknowledgment.org_id == scope if scope is not None else None
     start = after or genesis("receipts", scope)
-    rows = await _rows(session, Acknowledgment, in_scope, start, uuid.UUID(start.row_key), limit)
+    rows = await _rows(
+        session,
+        Acknowledgment,
+        in_scope=in_scope,
+        after=start,
+        after_key=uuid.UUID(start.row_key),
+        limit=limit,
+    )
     return _chained(rows, start, lambda row: _receipt_event(row[0]))
 
 
@@ -454,6 +463,7 @@ def _in_content_transaction() -> ColumnElement[bool]:
 async def _rows(
     session: AsyncSession,
     model: type[AuditLog] | type[Acknowledgment],
+    *,
     in_scope: ColumnElement[bool] | None,
     after: Cursor,
     after_key: int | uuid.UUID,

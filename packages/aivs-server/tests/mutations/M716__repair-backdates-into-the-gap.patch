@@ -8,12 +8,19 @@ Expect red: packages/aivs-server/tests/unit/test_quarantine.py::test_a_repair_ca
 diff --git a/packages/aivs-server/src/aivs_server/services/circles.py b/packages/aivs-server/src/aivs_server/services/circles.py
 --- a/packages/aivs-server/src/aivs_server/services/circles.py
 +++ b/packages/aivs-server/src/aivs_server/services/circles.py
-@@ -321,8 +321,6 @@
+@@ -323,15 +323,6 @@ async def add_circle_members(
      # offboarded firm with an open interval nothing ever closes.
      _refuse_unsafe_additions(await _locked_for_share(session, organisations), joined_at, now)
      existing = await _open_memberships(session, circle.id)
 -    if joined_at is not None:
--        await _refuse_starts_in_a_gap(session, circle.id, existing, organisations, joined_at, now)
+-        await _refuse_starts_in_a_gap(
+-            session,
+-            circle_id=circle.id,
+-            existing=existing,
+-            organisations=organisations,
+-            joined_at=joined_at,
+-            now=now,
+-        )
  
      added: list[uuid.UUID] = []
      roles: dict[str, str] = {}

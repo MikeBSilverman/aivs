@@ -6,12 +6,12 @@ Expect red: packages/aivs-server/tests/unit/test_digest.py::test_an_hourly_membe
 diff --git a/packages/aivs-server/src/aivs_server/notify/events.py b/packages/aivs-server/src/aivs_server/notify/events.py
 --- a/packages/aivs-server/src/aivs_server/notify/events.py
 +++ b/packages/aivs-server/src/aivs_server/notify/events.py
-@@ -153,7 +153,7 @@
+@@ -154,7 +154,7 @@ async def queue_visibility_notifications(
              # for an anonymous submission it would be a small confirmation that
              # the anonymised item is theirs.
              continue
 -        if org.notification_cadence is NotificationCadence.IMMEDIATE:
 +        if True:
              queued += await _deliver_now(
-                 session, org.id, submission_id, collection_id, visible_at, facts
-             )
+                 session,
+                 org_id=org.id,

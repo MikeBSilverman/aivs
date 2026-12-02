@@ -116,8 +116,8 @@ select = [
 ]
 ignore = [
     "ANN401",  # allow typing.Any where genuinely needed (documented at use site)
-    "PLR0913", # argument count -- FastAPI dependency injection legitimately exceeds it
-    "PLR0917", # positional-argument count -- same reason as PLR0913
+    "PLR0913", # argument count: keyword-only arguments are named at every call site, so
+               # their number costs a reader little; positional ones are PLR0917, gated
     "TRY003",  # long messages in raise; our EM rules already cover the real issue
     "SIM108",  # ternary-vs-if is a readability judgement call
 ]
@@ -147,10 +147,19 @@ max-complexity = 10
     "SLF001",                        # asserting on internals is legitimate in tests
     "ANN001", "ANN201", "ANN202",    # fixture factories are inferred, not annotated
     "PLR2004", "ARG001",
+    "PLR0917",                       # pytest binds fixtures by name, as FastAPI does
 ]
 "**/conftest.py" = ["ANN201", "ANN001", "ARG001"]
 # Alembic scaffolding is generated and follows its own conventions.
 "**/alembic/env.py" = ["ANN", "ERA"]
+# More than five positional parameters (PLR0917) is where two of one type get
+# swapped unseen, so it is gated everywhere except where the framework calls the
+# function and binds every parameter by name: FastAPI routes and dependencies,
+# and the client's typer commands.
+"**/aivs_server/api/*.py" = ["PLR0917"]
+"**/aivs_server/portal/*.py" = ["PLR0917"]
+"**/aivs_server/taxii/router.py" = ["PLR0917"]
+"**/aivs_client/cli.py" = ["PLR0917"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "parents"

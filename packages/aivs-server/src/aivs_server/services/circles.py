@@ -226,6 +226,7 @@ def _reaches_into_a_gap(
 
 async def _refuse_starts_in_a_gap(
     session: AsyncSession,
+    *,
     circle_id: uuid.UUID,
     existing: dict[uuid.UUID, CircleMembership],
     organisations: list[Organization],
@@ -323,7 +324,14 @@ async def add_circle_members(
     _refuse_unsafe_additions(await _locked_for_share(session, organisations), joined_at, now)
     existing = await _open_memberships(session, circle.id)
     if joined_at is not None:
-        await _refuse_starts_in_a_gap(session, circle.id, existing, organisations, joined_at, now)
+        await _refuse_starts_in_a_gap(
+            session,
+            circle_id=circle.id,
+            existing=existing,
+            organisations=organisations,
+            joined_at=joined_at,
+            now=now,
+        )
 
     added: list[uuid.UUID] = []
     roles: dict[str, str] = {}

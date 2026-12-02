@@ -156,11 +156,22 @@ async def queue_visibility_notifications(
             continue
         if org.notification_cadence is NotificationCadence.IMMEDIATE:
             queued += await _deliver_now(
-                session, org.id, submission_id, collection_id, visible_at, facts
+                session,
+                org_id=org.id,
+                submission_id=submission_id,
+                collection_id=collection_id,
+                visible_at=visible_at,
+                facts=facts,
             )
         else:
             await _hold_for_digest(
-                session, org.id, submission_id, collection_id, visible_at, facts, now
+                session,
+                org_id=org.id,
+                submission_id=submission_id,
+                collection_id=collection_id,
+                visible_at=visible_at,
+                facts=facts,
+                now=now,
             )
             queued += 1
 
@@ -239,6 +250,7 @@ async def entitled_readers(
 
 async def _deliver_now(
     session: AsyncSession,
+    *,
     org_id: uuid.UUID,
     submission_id: uuid.UUID,
     collection_id: uuid.UUID,
@@ -274,6 +286,7 @@ async def _deliver_now(
 
 async def _hold_for_digest(
     session: AsyncSession,
+    *,
     org_id: uuid.UUID,
     submission_id: uuid.UUID,
     collection_id: uuid.UUID,

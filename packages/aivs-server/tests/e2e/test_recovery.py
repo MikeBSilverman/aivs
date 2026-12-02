@@ -64,7 +64,8 @@ def test_a_restore_from_the_nightly_dump_brings_back_the_record_and_its_protecti
         _in_db(
             stack,
             'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 '
-            '-c "DROP DATABASE \\"$POSTGRES_DB\\" WITH (FORCE)" -c "CREATE DATABASE \\"$POSTGRES_DB\\""',
+            '-c "DROP DATABASE \\"$POSTGRES_DB\\" WITH (FORCE)" '
+            '-c "CREATE DATABASE \\"$POSTGRES_DB\\""',
         )
         # Restore, then the migration step, which re-grants the application
         # roles whatever the dump carried (runbook section 6, step 3).
@@ -74,6 +75,7 @@ def test_a_restore_from_the_nightly_dump_brings_back_the_record_and_its_protecti
         )
         migrated = stack.compose("--profile", "migrate", "run", "--rm", "migrate")
         assert migrated.returncode == 0, migrated.stderr
+        _in_db(stack, 'vacuumdb -U "$POSTGRES_USER" -d "$POSTGRES_DB" --analyze-only')
     finally:
         assert stack.compose("start", "app").returncode == 0
     assert wait_for_health("healthy") == "healthy"

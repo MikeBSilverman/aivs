@@ -605,6 +605,10 @@ docker compose --env-file deploy/.env stop app
 docker compose --env-file deploy/.env exec -T db sh -c \
   'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < aivs-<date>.dump
 docker compose --env-file deploy/.env --profile migrate run --rm migrate
+# pg_restore gathers no planner statistics: without this, every member's poll
+# takes the slow plan until autovacuum reaches each table.
+docker compose --env-file deploy/.env exec -T db sh -c \
+  'PGPASSWORD="$POSTGRES_PASSWORD" vacuumdb -U "$POSTGRES_USER" -d "$POSTGRES_DB" --analyze-only'
 docker compose --env-file deploy/.env start app
 ```
 

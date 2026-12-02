@@ -1,7 +1,7 @@
 Mutation M1290: a member's people request acts on the firm its id names, whoever that is
-Re-applies: the member path trusting the id in the URL
+Re-applies: the member path looking up (and locking) whatever firm the URL names before refusing it
 
-Expect red: packages/aivs-server/tests/unit/test_people.py::test_a_firms_admin_cannot_reach_another_firms_people
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_naming_another_firm_never_waits_on_or_takes_its_row_lock
 
 diff --git a/packages/aivs-server/src/aivs_server/services/member_staff_writes.py b/packages/aivs-server/src/aivs_server/services/member_staff_writes.py
 --- a/packages/aivs-server/src/aivs_server/services/member_staff_writes.py

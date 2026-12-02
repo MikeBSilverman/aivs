@@ -29,7 +29,8 @@ SELECT count(*) || ':' || coalesce(max(id), 0) || ':' ||
 FROM audit_log
 """
 _DENY_TRIGGERS = """
-SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname LIKE 'aivs_deny_mutation%'
+SELECT count(*) FROM pg_trigger AS t JOIN pg_proc AS p ON p.oid = t.tgfoid
+WHERE NOT t.tgisinternal AND p.proname = 'aivs_deny_mutation'
 """
 
 
@@ -162,15 +163,15 @@ def test_a_restart_loses_no_accepted_request_and_no_scheduled_release(
         stop.set()
         filer.join()
 
+    # Asked of the database in one query: one GET per draft runs into the
+    # proxy's per-certificate rate limit, which would read as a loss.
+    kept = stack.sql(
+        "SELECT id FROM submissions WHERE id::text = ANY(string_to_array(:'ids', ','))",
+        ids=",".join(accepted),
+    ).split()
+    assert accepted, "no request was accepted around the restart"
+    assert sorted(kept) == sorted(accepted), "a write answered 201 was lost in the restart"
     with stack.client(stack.member) as member:
-        missing = [
-            submission
-            for submission in accepted
-            if member.get(f"{API}/{submission}").status_code != 200
-        ]
-        assert accepted, "no request was accepted around the restart"
-        assert not missing, f"accepted, then lost in the restart: {missing}"
-
         while dt.datetime.now(dt.UTC) < release_at + dt.timedelta(seconds=2):
             time.sleep(1)
         assert embargoed in member_feed(stack, member), "the release due in the restart is late"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import re
 import uuid
@@ -9,10 +10,11 @@ import uuid
 import pyotp
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from aivs_schemas.enums import OperatorRole, OrgType
-from aivs_server.db.models import AuditLog, Operator, PortalSession
-from tests.conftest import proxy_headers
+from aivs_server.db.models import AuditLog, Operator, Organization, PortalSession
+from tests.conftest import TEST_DATABASE_URL, proxy_headers
 
 PASSWORD = "correct horse battery staple"
 API = "/api/v1/orgs"
@@ -188,6 +190,34 @@ async def test_a_firms_admin_cannot_reach_another_firms_people(client, firm, pee
 
     assert invited.status_code == listed.status_code == turned_off.status_code == 404
     assert listed.content == nobody.content
+
+
+@pytest.mark.requirement("SF-110")
+async def test_naming_another_firm_never_waits_on_or_takes_its_row_lock(client, firm, peer):
+    """A refusal before any lookup: a firm's admin cannot make its requests queue behind,
+    or hold, another firm's organisation row (which a quarantine or an offboarding locks)."""
+    holder = create_async_engine(TEST_DATABASE_URL)
+    try:
+        async with holder.connect() as connection, connection.begin():
+            await connection.execute(
+                select(Organization.id).where(Organization.id == firm["org"].id).with_for_update()
+            )
+            invited = await asyncio.wait_for(
+                client.post(
+                    f"{API}/{firm['org'].id}/people",
+                    json={
+                        "email": "x@people-bank.example",
+                        "display_name": "X",
+                        "roles": ["analyst"],
+                    },
+                    headers=peer["admin"],
+                ),
+                timeout=5,
+            )
+    finally:
+        await holder.dispose()
+
+    assert invited.status_code == 404
 
 
 @pytest.mark.requirement("SF-110")

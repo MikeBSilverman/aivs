@@ -18,7 +18,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from aivs_schemas.enums import CertStatus, OrgStatus
@@ -62,7 +61,6 @@ from aivs_server.auth.policy import (
     can_set_legal_hold,
     is_isac_editor,
     is_isac_membership,
-    is_isac_staff,
     require,
 )
 from aivs_server.auth.secretbox import SecretBox
@@ -83,6 +81,7 @@ from aivs_server.services.circles import (
     CircleMembershipError,
     MembershipStartRefusedError,
     add_circle_members,
+    circles_listed_for,
     reconcile_circle,
     remove_circle_member,
     resolve_organisations,
@@ -122,6 +121,7 @@ from aivs_server.services.org_status import (
     change_org_status,
     load_org_for_update,
 )
+from aivs_server.services.organisations import organisations_listed_for
 from aivs_server.services.quarantine import QuarantineError, reconnect_org
 
 __all__ = ["router"]
@@ -217,10 +217,7 @@ async def create_org(
 @router.get("/orgs", response_model=list[OrganizationOut])
 async def list_orgs(ctx: AuthenticatedContext, session: SessionDep) -> list[Organization]:
     """List organisations. Hosting ISAC sees all; a member sees only itself."""
-    query = select(Organization).order_by(Organization.slug)
-    if not is_isac_staff(ctx):
-        query = query.where(Organization.id == ctx.org_id)
-    return list((await session.execute(query)).scalars().all())
+    return await organisations_listed_for(session, ctx)
 
 
 @router.post("/orgs/{org_id}/activate", response_model=OrganizationOut)
@@ -407,16 +404,8 @@ async def create_circle(
 
 @router.get("/circles", response_model=list[CircleOut])
 async def list_circles(ctx: AuthenticatedContext, session: SessionDep) -> list[Circle]:
-    """List circles. The ISAC sees all; a member sees only those it belongs to.
-
-    A member must not be able to enumerate the instance's full circle structure:
-    which communities exist, and who is convening around what, is itself
-    sensitive.
-    """
-    query = select(Circle).order_by(Circle.slug)
-    if not is_isac_staff(ctx):
-        query = query.where(Circle.id.in_(ctx.circle_ids))
-    return list((await session.execute(query)).scalars().all())
+    """List circles. The ISAC sees all; a member sees only those it belongs to."""
+    return await circles_listed_for(session, ctx)
 
 
 @router.post("/circles/{circle_id}/members", status_code=status.HTTP_204_NO_CONTENT)

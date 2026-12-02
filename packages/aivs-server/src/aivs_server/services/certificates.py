@@ -11,6 +11,7 @@ import uuid
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aivs_schemas.enums import CertStatus, OrgStatus
@@ -21,7 +22,12 @@ from aivs_server.auth.policy import can_manage_org, can_register_certificate, re
 from aivs_server.auth.staff_auth import close_sessions_for_certificate
 from aivs_server.db.models import ClientCertificate, Organization
 
-__all__ = ["CertificateRegistrationError", "register_certificate", "revoke_certificate"]
+__all__ = [
+    "CertificateRegistrationError",
+    "active_certificate_counts",
+    "register_certificate",
+    "revoke_certificate",
+]
 
 
 class CertificateRegistrationError(ValueError):
@@ -168,3 +174,13 @@ async def revoke_certificate(
         },
     )
     return row
+
+
+async def active_certificate_counts(session: AsyncSession) -> dict[uuid.UUID, int]:
+    """How many active certificates each organisation holds; absent means none."""
+    rows = await session.execute(
+        select(ClientCertificate.org_id, func.count().label("total"))
+        .where(ClientCertificate.status == CertStatus.ACTIVE)
+        .group_by(ClientCertificate.org_id)
+    )
+    return {row.org_id: row.total for row in rows.all()}

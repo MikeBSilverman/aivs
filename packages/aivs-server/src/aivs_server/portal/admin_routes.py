@@ -34,11 +34,10 @@ from typing import Annotated
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
-from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aivs_schemas.enums import CertStatus, CircleRole, OrgStatus, OrgType
+from aivs_schemas.enums import CircleRole, OrgStatus, OrgType
 from aivs_schemas.models import (
     CircleCreate,
     DirectoryGroupRequest,
@@ -61,10 +60,7 @@ from aivs_server.auth.secretbox import SecretBox
 from aivs_server.db.clock import database_now
 from aivs_server.db.models import (
     Circle,
-    CircleMembership,
-    ClientCertificate,
     Organization,
-    OrgMailDomain,
     TaxiiCollection,
 )
 from aivs_server.portal.shared import (
@@ -76,13 +72,18 @@ from aivs_server.portal.shared import (
     require_csrf,
     set_notice,
 )
+from aivs_server.services.certificates import active_certificate_counts
 from aivs_server.services.circles import (
     CircleMembershipError,
     add_circle_members,
+    circles_listed_for,
+    open_member_counts,
+    open_members_of,
     reconcile_circle,
     remove_circle_member,
     resolve_organisations,
     set_taxii_inbox,
+    taxii_inbox_open,
 )
 from aivs_server.services.directory_groups import DirectoryGroupError, set_directory_group
 from aivs_server.services.enrolment import enrolment_problem
@@ -98,6 +99,7 @@ from aivs_server.services.mail_domain_changes import (
 from aivs_server.services.mail_domains import (
     MailDomainError,
     add_mail_domain,
+    mail_domains_by_org,
     remove_mail_domain,
 )
 from aivs_server.services.member_staff_writes import quarantine_organisation
@@ -106,6 +108,7 @@ from aivs_server.services.org_status import (
     change_org_status,
     load_org_for_update,
 )
+from aivs_server.services.organisations import organisations_listed_for
 from aivs_server.services.quarantine import QuarantineError
 
 __all__ = ["router"]
@@ -141,26 +144,9 @@ async def orgs_screen(request: Request, settings: SettingsDep, session: SessionD
     ctx, _csrf = await current_session(request, settings)
     require(is_isac_membership(ctx), "portal_admin_orgs")
 
-    orgs = (await session.execute(select(Organization).order_by(Organization.slug))).scalars().all()
-    certificate_counts: dict[uuid.UUID, int] = {
-        row.org_id: row.total
-        for row in (
-            await session.execute(
-                select(
-                    ClientCertificate.org_id,
-                    func.count().label("total"),
-                )
-                .where(ClientCertificate.status == CertStatus.ACTIVE)
-                .group_by(ClientCertificate.org_id)
-            )
-        ).all()
-    }
-
-    domains: dict[uuid.UUID, list[str]] = {}
-    for row in await session.execute(
-        select(OrgMailDomain.org_id, OrgMailDomain.domain).order_by(OrgMailDomain.domain)
-    ):
-        domains.setdefault(row.org_id, []).append(row.domain)
+    orgs = await organisations_listed_for(session, ctx)
+    certificate_counts = await active_certificate_counts(session)
+    domains = await mail_domains_by_org(session)
 
     context = base_context(request, settings, ctx, await operator_name(session, ctx), "admin-orgs")
     context.update(
@@ -566,20 +552,8 @@ async def circles_screen(request: Request, settings: SettingsDep, session: Sessi
     ctx, _csrf = await current_session(request, settings)
     require(is_isac_editor(ctx) or is_isac_membership(ctx), "portal_admin_circles")
 
-    circles = (await session.execute(select(Circle).order_by(Circle.slug))).scalars().all()
-    counts: dict[uuid.UUID, int] = {
-        row.circle_id: row.total
-        for row in (
-            await session.execute(
-                select(
-                    CircleMembership.circle_id,
-                    func.count().label("total"),
-                )
-                .where(CircleMembership.left_at.is_(None))
-                .group_by(CircleMembership.circle_id)
-            )
-        ).all()
-    }
+    circles = await circles_listed_for(session, ctx)
+    counts = await open_member_counts(session)
 
     context = base_context(
         request, settings, ctx, await operator_name(session, ctx), "admin-circles"
@@ -704,29 +678,14 @@ async def circle_detail(
     if circle is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
-    rows = (
-        await session.execute(
-            select(CircleMembership, Organization)
-            .join(Organization, Organization.id == CircleMembership.org_id)
-            .where(
-                CircleMembership.circle_id == circle_id,
-                CircleMembership.left_at.is_(None),
-            )
-            .order_by(Organization.slug)
-        )
-    ).all()
-
-    inbox_open = await session.scalar(
-        select(TaxiiCollection.can_write).where(
-            TaxiiCollection.circle_id == circle_id, TaxiiCollection.is_active.is_(True)
-        )
-    )
+    rows = await open_members_of(session, circle_id)
+    inbox_open = await taxii_inbox_open(session, circle_id)
     context = base_context(
         request, settings, ctx, await operator_name(session, ctx), "admin-circles"
     )
     context.update(
         {
-            "inbox_open": bool(inbox_open),
+            "inbox_open": inbox_open,
             "may_switch_inbox": is_isac_editor(ctx),
             "circle": {
                 "id": str(circle.id),

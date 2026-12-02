@@ -64,6 +64,7 @@ from aivs_schemas.enums import (
 )
 from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.context import AuthContext
+from aivs_server.auth.policy import is_isac_staff
 from aivs_server.db.clock import database_now
 from aivs_server.db.models import Circle, CircleMembership, Organization, TaxiiCollection
 
@@ -72,11 +73,15 @@ __all__ = [
     "MembershipStartRefusedError",
     "ReconcileResult",
     "add_circle_members",
+    "circles_listed_for",
+    "open_member_counts",
+    "open_members_of",
     "reconcile_circle",
     "reconcile_circles_for_org",
     "remove_circle_member",
     "resolve_organisations",
     "set_taxii_inbox",
+    "taxii_inbox_open",
 ]
 
 
@@ -711,3 +716,49 @@ async def set_taxii_inbox(
         details={"enabled": enabled, "previous": previous},
     )
     return True
+
+
+async def circles_listed_for(session: AsyncSession, ctx: AuthContext) -> list[Circle]:
+    """Every circle for ISAC staff; for a member, only those it belongs to. By slug.
+
+    A member must not be able to enumerate the instance's full circle structure:
+    which communities exist, and who is convening around what, is itself
+    sensitive.
+    """
+    query = select(Circle).order_by(Circle.slug)
+    if not is_isac_staff(ctx):
+        query = query.where(Circle.id.in_(ctx.circle_ids))
+    return list((await session.execute(query)).scalars().all())
+
+
+async def open_member_counts(session: AsyncSession) -> dict[uuid.UUID, int]:
+    """How many open membership intervals each circle has; absent means none."""
+    rows = await session.execute(
+        select(CircleMembership.circle_id, func.count().label("total"))
+        .where(CircleMembership.left_at.is_(None))
+        .group_by(CircleMembership.circle_id)
+    )
+    return {row.circle_id: row.total for row in rows.all()}
+
+
+async def open_members_of(
+    session: AsyncSession, circle_id: uuid.UUID
+) -> list[tuple[CircleMembership, Organization]]:
+    """The circle's open memberships with their organisations, by organisation slug."""
+    rows = await session.execute(
+        select(CircleMembership, Organization)
+        .join(Organization, Organization.id == CircleMembership.org_id)
+        .where(CircleMembership.circle_id == circle_id, CircleMembership.left_at.is_(None))
+        .order_by(Organization.slug)
+    )
+    return [(membership, organisation) for membership, organisation in rows.all()]
+
+
+async def taxii_inbox_open(session: AsyncSession, circle_id: uuid.UUID) -> bool:
+    """Whether the circle's active TAXII collection accepts writes."""
+    can_write = await session.scalar(
+        select(TaxiiCollection.can_write).where(
+            TaxiiCollection.circle_id == circle_id, TaxiiCollection.is_active.is_(True)
+        )
+    )
+    return bool(can_write)

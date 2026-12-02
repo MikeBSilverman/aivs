@@ -37,6 +37,7 @@ __all__ = [
     "add_mail_domain",
     "address_domain",
     "address_in_organisation_domains",
+    "mail_domains_by_org",
     "mail_domains_of",
     "parse_mail_domain",
     "remove_mail_domain",
@@ -219,3 +220,14 @@ async def _audit(
         resource_id=organisation.slug,
         details={"domain": domain},
     )
+
+
+async def mail_domains_by_org(session: AsyncSession) -> dict[uuid.UUID, list[str]]:
+    """Every organisation's recorded mail domains, each list in domain order."""
+    domains: dict[uuid.UUID, list[str]] = {}
+    rows = await session.execute(
+        select(OrgMailDomain.org_id, OrgMailDomain.domain).order_by(OrgMailDomain.domain)
+    )
+    for row in rows:
+        domains.setdefault(row.org_id, []).append(row.domain)
+    return domains

@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_isac_filings.py::test_isac_staf
 diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
 --- a/packages/aivs-server/src/aivs_server/services/submissions.py
 +++ b/packages/aivs-server/src/aivs_server/services/submissions.py
-@@ -881,7 +881,7 @@ async def update_submission(
+@@ -978,7 +978,7 @@ async def _require_editable(
      owner_is_isac = await is_isac_filing(session, key, submission)
      owner_is_caller = is_submitted_by(key, submission, ctx.org_id)
      require(

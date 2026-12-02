@@ -2,15 +2,16 @@ Mutation M1219: an accepted proposal's draft takes a new bundle
 Re-applies: the amendment with no accepted-proposal check, so provenance named values the draft no longer carried
 
 Expect red: packages/aivs-server/tests/unit/test_proposals.py::test_an_accepted_drafts_objects_cannot_be_replaced
+
 diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
 --- a/packages/aivs-server/src/aivs_server/services/submissions.py
 +++ b/packages/aivs-server/src/aivs_server/services/submissions.py
-@@ -911,8 +911,6 @@ async def update_submission(
-         raise SubmissionStaleError(_STALE_SUBMISSION)
- 
+@@ -921,8 +921,6 @@ async def update_submission(
+         session, ctx, submission, key=key, expected_version=expected_version
+     )
      bundle = changes.pop("bundle", None)
 -    if bundle is not None and await _accepts_a_proposal(session, submission):
 -        raise SubmissionError(ACCEPTED_PROPOSAL_IS_FIXED)
-     if "distribute_anonymously" in changes:
-         changes["distribute_anonymously"] = resolve_anonymity(
-             changes["distribute_anonymously"], owner_is_isac=owner_is_isac
+     _apply_changes(submission, changes, owner_is_isac=owner_is_isac)
+ 
+     # The caller holds the submitter's rights, so a member here is the filer.

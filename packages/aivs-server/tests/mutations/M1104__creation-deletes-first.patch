@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_submission_workflow.py::test_an
 diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
 --- a/packages/aivs-server/src/aivs_server/services/submissions.py
 +++ b/packages/aivs-server/src/aivs_server/services/submissions.py
-@@ -774,7 +774,7 @@
+@@ -810,7 +810,7 @@ async def create_submission(
      filing = _filing_record(ctx, filed_for)
      await record_filing(session, key, submission, filing)
  

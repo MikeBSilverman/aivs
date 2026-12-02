@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_anonymity.py::test_patching_the
 diff --git a/packages/aivs-server/src/aivs_server/services/submissions.py b/packages/aivs-server/src/aivs_server/services/submissions.py
 --- a/packages/aivs-server/src/aivs_server/services/submissions.py
 +++ b/packages/aivs-server/src/aivs_server/services/submissions.py
-@@ -879,7 +879,6 @@
+@@ -948,7 +948,6 @@ async def update_submission(
          else await _stored_raws(session, submission)
      )
      await _refuse_contribution_problem(session, ctx, submission, objects, key)

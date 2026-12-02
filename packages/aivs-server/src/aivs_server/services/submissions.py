@@ -798,16 +798,14 @@ async def create_submission(
         distribute_anonymously,
         owner_is_isac=filed_for is None and ctx.org_type in ISAC_FILER_TYPES,
     )
-    submission = Submission(
-        filed_on_behalf=filed_for is not None,
-        proxy_confirm_by=filed_for.confirm_by if filed_for else None,
-        state=SubmissionState.DRAFT,
-        source=SubmissionSource.MEMBER if filed_for else source_for(ctx),
+    submission = _new_draft(
+        ctx,
+        title=title,
+        summary=summary,
         tlp=tlp,
         discovery_scope=discovery_scope,
         distribute_anonymously=distribute_anonymously,
-        title=title,
-        summary=summary,
+        filed_for=filed_for,
     )
     filing = _filing_record(ctx, filed_for)
     await record_filing(session, key, submission, filing)
@@ -849,6 +847,29 @@ async def create_submission(
         },
     )
     return submission
+
+
+def _new_draft(
+    ctx: AuthContext,
+    *,
+    title: str,
+    summary: str | None,
+    tlp: Any,
+    discovery_scope: Any,
+    distribute_anonymously: bool,
+    filed_for: ProxyFiling | None,
+) -> Submission:
+    return Submission(
+        filed_on_behalf=filed_for is not None,
+        proxy_confirm_by=filed_for.confirm_by if filed_for else None,
+        state=SubmissionState.DRAFT,
+        source=SubmissionSource.MEMBER if filed_for else source_for(ctx),
+        tlp=tlp,
+        discovery_scope=discovery_scope,
+        distribute_anonymously=distribute_anonymously,
+        title=title,
+        summary=summary,
+    )
 
 
 async def is_isac_filing(
@@ -896,30 +917,13 @@ async def update_submission(
     The caller holds the row lock, so the comparison and the bump cannot
     interleave with another amendment's.
     """
-    if submission.kind is SubmissionKind.PROPOSAL:
-        raise SubmissionError(PROPOSALS_HAVE_THEIR_OWN_VERBS)
-    if submission.state not in EDITABLE_SUBMISSION_STATES:
-        msg = f"a submission in state '{submission.state.value}' can no longer be edited"
-        raise SubmissionError(msg)
-    owner_is_isac = await is_isac_filing(session, key, submission)
-    owner_is_caller = is_submitted_by(key, submission, ctx.org_id)
-    require(
-        holds_submitter_rights(ctx, owner_is_isac=owner_is_isac, owner_is_caller=owner_is_caller),
-        _submitter_refusal(ctx, owner_is_isac=owner_is_isac),
+    owner_is_isac = await _require_editable(
+        session, ctx, submission, key=key, expected_version=expected_version
     )
-    if submission.version != expected_version:
-        raise SubmissionStaleError(_STALE_SUBMISSION)
-
     bundle = changes.pop("bundle", None)
     if bundle is not None and await _accepts_a_proposal(session, submission):
         raise SubmissionError(ACCEPTED_PROPOSAL_IS_FIXED)
-    if "distribute_anonymously" in changes:
-        changes["distribute_anonymously"] = resolve_anonymity(
-            changes["distribute_anonymously"], owner_is_isac=owner_is_isac
-        )
-    for field, value in changes.items():
-        setattr(submission, field, value)
-    submission.version += 1
+    _apply_changes(submission, changes, owner_is_isac=owner_is_isac)
 
     # The caller holds the submitter's rights, so a member here is the filer.
     filer = await filer_known_to(session, key, ctx, submission)
@@ -955,6 +959,42 @@ async def update_submission(
         details={"fields": sorted(changes), "bundle_replaced": bundle is not None},
     )
     return submission
+
+
+async def _require_editable(
+    session: AsyncSession,
+    ctx: AuthContext,
+    submission: Submission,
+    *,
+    key: AttributionKey,
+    expected_version: int,
+) -> bool:
+    """Refuse unless ``ctx`` may amend ``submission`` as read. Whether the ISAC owns it."""
+    if submission.kind is SubmissionKind.PROPOSAL:
+        raise SubmissionError(PROPOSALS_HAVE_THEIR_OWN_VERBS)
+    if submission.state not in EDITABLE_SUBMISSION_STATES:
+        msg = f"a submission in state '{submission.state.value}' can no longer be edited"
+        raise SubmissionError(msg)
+    owner_is_isac = await is_isac_filing(session, key, submission)
+    owner_is_caller = is_submitted_by(key, submission, ctx.org_id)
+    require(
+        holds_submitter_rights(ctx, owner_is_isac=owner_is_isac, owner_is_caller=owner_is_caller),
+        _submitter_refusal(ctx, owner_is_isac=owner_is_isac),
+    )
+    if submission.version != expected_version:
+        raise SubmissionStaleError(_STALE_SUBMISSION)
+    return owner_is_isac
+
+
+def _apply_changes(submission: Submission, changes: dict[str, Any], *, owner_is_isac: bool) -> None:
+    """Set the amended fields, resolving anonymity as filing does, and bump the version."""
+    if "distribute_anonymously" in changes:
+        changes["distribute_anonymously"] = resolve_anonymity(
+            changes["distribute_anonymously"], owner_is_isac=owner_is_isac
+        )
+    for field, value in changes.items():
+        setattr(submission, field, value)
+    submission.version += 1
 
 
 async def _accepts_a_proposal(session: AsyncSession, submission: Submission) -> bool:

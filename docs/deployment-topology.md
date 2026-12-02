@@ -697,6 +697,13 @@ summary after every change to be sure what took effect.
 
 ## 5. Bringing an instance up
 
+**Before the first production instance, the release must name real schema
+URLs.** The STIX extension definitions this release serves point at
+`schemas.aivs.example`, a placeholder (threat model R55). Members store that
+URL with each definition, so the release a production instance first runs must
+carry the project's permanent schema domain; it is not a setting an ISAC can
+change.
+
 [`deploy/README.md`](../deploy/README.md) §3 is the full sequence, and
 `scripts/e2e.sh up` runs it against a throwaway CA on every change to the
 deployment files. In outline, from the directory holding `docker-compose.yml`:

@@ -60,8 +60,10 @@ objects and nothing else (`taxii-mapping.md` §5). A definition has no
 `date_added`, so added to a page it would be re-sent on every `added_after` poll
 or never after the first, and the manifest and `match[version]` would each need a
 rule for an object that is not stored. Ingest still refuses a submitted
-`extension-definition`, so no member can supply or redefine one. The 1.0
-definition:
+`extension-definition`, so no member can supply or redefine one. Every
+definition's `schema` URL is still on `schemas.aivs.example`, a placeholder that
+never resolves, until the project's schema domain is chosen (threat model R55).
+The 1.0 definition:
 
 ```json
 {

@@ -19,6 +19,8 @@
 #      sees nothing.
 #   6. Retrieval receipts record who collected it and when, which is the
 #      artefact a member shows their regulator.
+#   7. Each recipient's page says what to do (the vendor's fix), and how far
+#      ahead of NVD it knew: the two headline measures.
 #
 # Usage:
 #   demo/scenario.sh                  # against the seeded aivs_demo database
@@ -106,6 +108,17 @@ note "This is what an ISAC shows a regulator: we warned them, and here is when"
 note "their systems collected it."
 run_query receipts
 
+say "8. What to do about it"
+note "The vendor's fix travelled with the advisory. Each member's page is read"
+note "through that member's own visibility, so a fix shared somewhere it cannot"
+note "see never counts for it."
+run_query page
+
+say "9. How early they knew"
+note "The CVE is scheduled three weeks out. Lead time is the dues number: how far"
+note "ahead of the public record each member's systems had this."
+run_query lead
+
 say "Summary"
 cat <<'SUMMARY'
   - One firm filed an AI-discovered exploit chain before any CVE existed.
@@ -114,5 +127,7 @@ cat <<'SUMMARY'
   - Two circles received it; the third, correctly, saw nothing.
   - Collection is recorded per member, per day, as an audit trail that
     cannot be edited afterwards -- the tables refuse UPDATE and DELETE.
+  - The page told each recipient what to do, and how far ahead of NVD it
+    knew: the two numbers the ISAC's members are paying for.
 SUMMARY
 printf '\n'

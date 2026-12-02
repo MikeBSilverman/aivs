@@ -20,6 +20,7 @@ import datetime as dt
 import itertools
 import os
 import uuid
+from typing import Any
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -35,10 +36,12 @@ from aivs_schemas.enums import (
 )
 from aivs_schemas.extension.builders import (
     AIVS_EXTENSION_ID,
+    AIVS_INTEL_EXTENSION_ID,
     EXPLOIT_CHAIN_GROUPING_CONTEXT,
     RELATIONSHIP_CHAINS_TO,
     build_extension_body,
 )
+from aivs_server.auth.attribution_key import KEY_BYTES, AttributionKey
 from aivs_server.db.base import Base
 from aivs_server.db.models import (
     Circle,
@@ -89,7 +92,7 @@ def stix_timestamp(moment: dt.datetime) -> str:
     return f"{moment.strftime('%Y-%m-%dT%H:%M:%S')}.{moment.microsecond // 1000:03d}Z"
 
 
-def build_exploit_chain(identity_id: str) -> list[dict]:
+def build_exploit_chain(identity_id: str) -> list[dict[str, Any]]:
     """A three-step chain in a fictional agentic-AI runtime.
 
     Modelled the way AIVS intends chains to be expressed: separate vulnerability
@@ -129,7 +132,7 @@ def build_exploit_chain(identity_id: str) -> list[dict]:
         ),
     ]
 
-    objects: list[dict] = []
+    objects: list[dict[str, Any]] = []
     vulnerability_ids: list[str] = []
 
     for position, (name, description, method, score, vector) in enumerate(steps, start=1):
@@ -170,7 +173,20 @@ def build_exploit_chain(identity_id: str) -> list[dict]:
                         ),
                         workaround_available=True,
                         exploit_chain_position=position,
-                    )
+                    ),
+                    # The 2.0 block carries the public record's date. The CVE is
+                    # scheduled three weeks out, so the lead time step has a lead
+                    # to show: what members knew before NVD did.
+                    AIVS_INTEL_EXTENSION_ID: {
+                        "extension_type": "property-extension",
+                        "aivs_schema_version": "2.0",
+                        "discovery_scope": "ai_system",
+                        "cve_status": "pre-cve",
+                        "affected_products": [
+                            {"vendor": "Northwind Systems", "product": "AgentRuntime"}
+                        ],
+                        "nvd_published": (created + dt.timedelta(days=21)).date().isoformat(),
+                    },
                 },
             }
         )
@@ -190,6 +206,42 @@ def build_exploit_chain(identity_id: str) -> list[dict]:
                 "target_ref": later,
             }
         )
+
+    # The vendor's fix, linked to every step: what makes the page answer "what
+    # do we do" (readiness), the second headline measure.
+    fix_id = f"course-of-action--{uuid.uuid4()}"
+    objects.append(
+        {
+            "type": "course-of-action",
+            "spec_version": "2.1",
+            "id": fix_id,
+            "created_by_ref": identity_id,
+            "created": stamp,
+            "modified": stamp,
+            "name": "Upgrade Northwind AgentRuntime to 2.4.1",
+            "extensions": {
+                AIVS_INTEL_EXTENSION_ID: {
+                    "extension_type": "property-extension",
+                    "aivs_schema_version": "2.0",
+                    "category": "vendor_fix",
+                }
+            },
+        }
+    )
+    objects.extend(
+        {
+            "type": "relationship",
+            "spec_version": "2.1",
+            "id": f"relationship--{uuid.uuid4()}",
+            "created_by_ref": identity_id,
+            "created": stamp,
+            "modified": stamp,
+            "relationship_type": "remediates",
+            "source_ref": fix_id,
+            "target_ref": vulnerability_id,
+        }
+        for vulnerability_id in vulnerability_ids
+    )
 
     objects.append(
         {
@@ -274,17 +326,20 @@ async def seed(database_url: str, *, reset: bool) -> None:
             ),
             distributed_at=dt.datetime.now(dt.UTC),
         )
-        session.add(submission)
-        await session.flush()
+        # A demo instance gets a key of its own, made here and never kept: who
+        # filed what is only ever read back by the demo itself, in this run.
+        key = AttributionKey(os.urandom(KEY_BYTES))
         await record_filing(
             session,
+            key,
             submission,
             FilingRecord(
                 org_id=submitter.id, created_by=None, proxy_editor=None, proxy_consent=None
             ),
         )
-        tokens = await owner_tokens_for(
-            session, submitter.id, (obj["id"] for obj in objects), owner_is_isac=False
+        await session.flush()
+        tokens = owner_tokens_for(
+            key, submitter.id, (obj["id"] for obj in objects), owner_is_isac=False
         )
 
         stored: list[StixObject] = []
@@ -300,6 +355,10 @@ async def seed(database_url: str, *, reset: bool) -> None:
                 raw=obj,
                 owner_token=tokens[obj["id"]],
                 name=obj.get("name"),
+                # Ingest fills this index column; the seed writes rows directly.
+                remediation_category=(
+                    obj.get("extensions", {}).get(AIVS_INTEL_EXTENSION_ID, {}).get("category")
+                ),
             )
             session.add(row)
             stored.append(row)

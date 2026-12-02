@@ -91,7 +91,7 @@ Nothing lands without all of these passing:
 ```bash
 uv run ruff format --check .
 uv run ruff check .
-uv run mypy packages/aivs-schemas/src packages/aivs-server/src packages/aivs-client/src
+uv run mypy packages/aivs-schemas/src packages/aivs-server/src packages/aivs-client/src demo
 uv run bandit -c pyproject.toml -r packages/*/src
 uvx semgrep==1.173.0 scan --config p/python --config p/owasp-top-ten \
   --exclude-rule generic.nginx.security.request-host-used.request-host-used \
@@ -196,6 +196,13 @@ clean -- which reads as "reviewed" and is not. `--no-git-ignore` is in the gate
 so a local run means what a CI run means. The same shape as the `pip-audit`
 flags above: an option whose default quietly narrows what a security gate
 covers, while the output still says "completed successfully".
+
+**A script nothing runs has stopped working.** `demo/` is what an ISAC's
+leadership is shown, and by 2026-12-02 its seed called functions with the
+signatures Phase P had replaced and its queries passed circle ids where
+visibility takes membership intervals: mypy did not cover `demo/`, and no test
+ran it. It is now type-checked in the gate and run end to end by
+`tests/unit/test_demo.py`. Anything shipped for people to run gets both.
 
 **Start the stack, not only the compose file.** `docker compose config` checks
 syntax and merges files. It cannot show two containers competing for one

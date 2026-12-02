@@ -13,12 +13,16 @@ import asyncio
 import datetime as dt
 import os
 import sys
+import uuid
+from collections.abc import Mapping
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from aivs_schemas.enums import AckType, AckVia, CircleRole
-from aivs_server.auth.policy import visible_content_clause
+from aivs_schemas.enums import AckType, AckVia, CircleRole, OrgType
+from aivs_server.auth.memberships import load_circle_grants
+from aivs_server.auth.policy import Intervals, visible_content_clause
 from aivs_server.db.models import (
     Acknowledgment,
     Circle,
@@ -29,6 +33,8 @@ from aivs_server.db.models import (
     Submission,
 )
 from aivs_server.services.attribution import submitter_of
+from aivs_server.services.lead_time import item_lead
+from aivs_server.services.readiness import Availability, has_something_to_do, readiness_in
 from aivs_server.services.receipts import record_retrievals
 
 DATABASE_URL = os.environ.get(
@@ -93,21 +99,13 @@ async def _visible_counts(session: AsyncSession, now: dt.datetime) -> list[tuple
     results: list[tuple[str, int]] = []
     orgs = (await session.execute(select(Organization).order_by(Organization.name))).scalars().all()
     for org in orgs:
-        circle_ids = (
-            (
-                await session.execute(
-                    select(CircleMembership.circle_id).where(CircleMembership.org_id == org.id)
-                )
-            )
-            .scalars()
-            .all()
-        )
+        grants = await _grants(session, org)
         count = (
             await session.scalar(
                 select(func.count(func.distinct(Distribution.stix_object_id)))
                 .select_from(Distribution)
                 .join(Submission, Submission.id == Distribution.submission_id)
-                .where(visible_content_clause(circle_ids, now))
+                .where(visible_content_clause(grants, now))
             )
         ) or 0
         results.append((org.name, count))
@@ -135,21 +133,13 @@ async def poll(session: AsyncSession) -> None:
     now = dt.datetime.now(dt.UTC)
     orgs = (await session.execute(select(Organization).order_by(Organization.name))).scalars().all()
     for org in orgs:
-        circle_ids = (
-            (
-                await session.execute(
-                    select(CircleMembership.circle_id).where(CircleMembership.org_id == org.id)
-                )
-            )
-            .scalars()
-            .all()
-        )
+        grants = await _grants(session, org)
         submission_ids = (
             (
                 await session.execute(
                     select(Distribution.submission_id)
                     .join(Submission, Submission.id == Distribution.submission_id)
-                    .where(visible_content_clause(circle_ids, now))
+                    .where(visible_content_clause(grants, now))
                     .distinct()
                 )
             )
@@ -157,7 +147,7 @@ async def poll(session: AsyncSession) -> None:
             .all()
         )
         if submission_ids:
-            written = await record_retrievals(
+            await record_retrievals(
                 session,
                 org_id=org.id,
                 submission_ids=submission_ids,
@@ -166,9 +156,7 @@ async def poll(session: AsyncSession) -> None:
                 now=now,
             )
             await session.commit()
-            out(
-                f"  {org.name:36} collected {len(submission_ids)} submission(s) ({written} receipt)"
-            )
+            out(f"  {org.name:36} collected {len(submission_ids)} submission(s), receipted")
         else:
             out(f"  {org.name:36} nothing to collect")
 
@@ -197,7 +185,87 @@ async def receipts(session: AsyncSession) -> None:
         out(f"  {name:36} {verb:12} via {via!s:6} at {first_at:%Y-%m-%d %H:%M:%S} UTC")
 
 
+def _member_scope(grants: Mapping[uuid.UUID, Intervals], now: dt.datetime) -> Select[Any]:
+    """Every object an organisation with ``grants`` may read now, as the server selects it."""
+    return (
+        select(StixObject)
+        .join(Submission, Submission.id == StixObject.submission_id)
+        .join(Distribution, Distribution.stix_object_id == StixObject.id)
+        .where(visible_content_clause(grants, now))
+    )
+
+
+async def _grants(session: AsyncSession, org: Organization) -> Mapping[uuid.UUID, Intervals]:
+    """The circles ``org`` belongs to now, with their intervals, as sign-in loads them."""
+    return {
+        circle_id: grant.intervals
+        for circle_id, grant in (await load_circle_grants(session, org.id)).items()
+    }
+
+
+async def _members(session: AsyncSession) -> list[Organization]:
+    query = select(Organization).where(Organization.org_type != OrgType.ADMIN)
+    return list((await session.execute(query.order_by(Organization.name))).scalars().all())
+
+
+async def page(session: AsyncSession) -> None:
+    """Whether each member's page answers "what do we do", read as the server reads it."""
+    now = dt.datetime.now(dt.UTC)
+    for org in await _members(session):
+        scope = _member_scope(await _grants(session, org), now)
+        vulnerabilities = (
+            await session.scalars(
+                scope.with_only_columns(StixObject.stix_id)
+                .where(StixObject.type == "vulnerability")
+                .distinct()
+            )
+        ).all()
+        if not vulnerabilities:
+            out(f"  {org.name:36} no page: nothing reached it")
+            continue
+        readiness = await readiness_in(session, scope, vulnerabilities[0], now=now)
+        groups = [
+            name
+            for name in ("remediation", "mitigation", "detection", "validation", "scoping")
+            if getattr(readiness, name) is Availability.AVAILABLE
+        ]
+        answer = "says what to do" if has_something_to_do(readiness) else "nothing to do yet"
+        out(f"  {org.name:36} {answer}: {', '.join(groups) or 'none'} available")
+
+
+async def lead(session: AsyncSession) -> None:
+    """Each member's lead over NVD, as its quarterly statement computes it."""
+    now = dt.datetime.now(dt.UTC)
+    for org in await _members(session):
+        scope = _member_scope(await _grants(session, org), now)
+        rows = (
+            await session.execute(
+                scope.with_only_columns(
+                    StixObject.stix_id, Distribution.date_added, StixObject.raw
+                ).where(StixObject.type == "vulnerability")
+            )
+        ).all()
+        if not rows:
+            out(f"  {org.name:36} nothing reached it, so no lead to report")
+            continue
+        firsts: dict[str, dt.datetime] = {}
+        versions: dict[str, list[dict[str, Any]]] = {}
+        for stix_id, date_added, raw in rows:
+            firsts[stix_id] = min(firsts.get(stix_id, date_added), date_added)
+            versions.setdefault(stix_id, []).append(raw)
+        leads = [
+            item_lead(stix_id, stix_id, first, versions[stix_id], something_to_do=False)
+            for stix_id, first in firsts.items()
+        ]
+        days = sorted(item.nvd_lead_days for item in leads if item.nvd_lead_days is not None)
+        median = days[len(days) // 2] if days else None
+        ahead = f"{median:.0f} days ahead of NVD" if median is not None else "no NVD date yet"
+        out(f"  {org.name:36} {len(leads)} advisories, {ahead}")
+
+
 COMMANDS = {
+    "page": page,
+    "lead": lead,
     "community": community,
     "submission": submission,
     "visibility": visibility,

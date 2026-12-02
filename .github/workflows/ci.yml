@@ -82,7 +82,7 @@ jobs:
       - name: Types (strict)
         run: >-
           uv run mypy packages/aivs-schemas/src packages/aivs-server/src
-          packages/aivs-client/src
+          packages/aivs-client/src demo
 
       - name: Static security analysis
         run: uv run bandit -c pyproject.toml -r packages/aivs-server/src packages/aivs-schemas/src packages/aivs-client/src

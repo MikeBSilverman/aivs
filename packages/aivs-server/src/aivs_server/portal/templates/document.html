@@ -55,7 +55,7 @@
 <div class="card">
   <h2>Comments</h2>
   {% for c in document.comments %}
-    <div class="comment"><p class="muted mono">version {{ c.version_number }} &middot; {{ stamp(c.created_at) }}</p><pre class="document-body">{{ c.body }}</pre></div>
+    <div class="comment"><p class="muted mono">version {{ c.version_number }} &middot; {{ c.author_org_name }} &middot; {{ stamp(c.created_at) }}</p><pre class="document-body">{{ c.body }}</pre></div>
   {% else %}
     <p class="muted">No comments.</p>
   {% endfor %}

@@ -572,6 +572,43 @@ async def test_a_viewer_comments_and_the_comment_reads_back(session, secret_box,
         )
 
 
+@pytest.mark.requirement("SF-106")
+async def test_another_firm_sees_each_comments_firm_and_the_owner_sees_the_person(
+    session, secret_box, world
+):
+    document_id = await create(session, secret_box, world)
+    await share(session, world, document_id, GrantPrincipal.ORGANIZATION, world["peer"].id)
+    for name in ("author", "peer_one"):
+        await documents.add_comment(
+            session,
+            ctx_of(world, name),
+            document_id,
+            box=secret_box,
+            version_number=1,
+            body=f"from {name}",
+            now=NOW,
+        )
+
+    def authors(view):
+        return {c.body: (c.author_org_id, c.author_operator_id) for c in view.comments}
+
+    owner_view = await read(session, secret_box, ctx_of(world, "author"), document_id)
+    peer_view = await read(session, secret_box, ctx_of(world, "peer_two"), document_id)
+
+    owner, peer = world["owner"].id, world["peer"].id
+    assert authors(owner_view) == {
+        "from author": (owner, world["author"].id),
+        "from peer_one": (peer, world["peer_one"].id),
+    }
+    # Even the grantee's own colleague is named by firm: the rule is the reader's
+    # firm against the owner's, the one comparison a reviewer has to check.
+    assert authors(peer_view) == {"from author": (owner, None), "from peer_one": (peer, None)}
+    assert {c.author_org_name for c in peer_view.comments} == {
+        world["owner"].name,
+        world["peer"].name,
+    }
+
+
 async def test_comments_are_bounded_in_size_and_rate(session, secret_box, world, monkeypatch):
     document_id = await create(session, secret_box, world)
     ctx = ctx_of(world, "author")

@@ -198,7 +198,13 @@ class DocumentUnreadableError(RuntimeError):
 class CommentView:
     id: uuid.UUID
     version_number: int
-    author_operator_id: uuid.UUID
+    #: The commenter's firm, which every reader is shown.
+    author_org_id: uuid.UUID
+    author_org_name: str
+    #: The person, shown only to a reader in the document's owning firm (SF-106).
+    #: An operator id is opaque but stable across documents, so a grantee at
+    #: another firm could tell that two documents' comments came from one person.
+    author_operator_id: uuid.UUID | None
     body: str
     created_at: dt.datetime
 
@@ -1068,7 +1074,9 @@ async def read_document(
         if body is None:
             msg = f"{document_id}:{version.number}"
             raise DocumentUnreadableError(msg)
-        comments = await _comments(db, content, document_id)
+        comments = await _comments(
+            db, content, document_id, reader_is_owner=ctx.org_id == document.owner_org_id
+        )
         owner = await db.get(Organization, document.owner_org_id)
         db.add(
             DocumentRead(
@@ -1109,17 +1117,24 @@ async def _version(db: AsyncSession, document_id: uuid.UUID, number: int | None)
 
 
 async def _comments(
-    db: AsyncSession, content: SecretBox, document_id: uuid.UUID
+    db: AsyncSession, content: SecretBox, document_id: uuid.UUID, *, reader_is_owner: bool
 ) -> tuple[CommentView, ...]:
+    """The document's comments, each naming its author as far as the reader may see.
+
+    ``reader_is_owner`` has no default: whether the person is named is the
+    caller's statement, where a reviewer reads it.
+    """
     rows = (
-        await db.scalars(
-            select(DocumentComment)
+        await db.execute(
+            select(DocumentComment, Organization.id, Organization.name)
+            .join(Operator, Operator.id == DocumentComment.author_operator_id)
+            .join(Organization, Organization.id == Operator.org_id)
             .where(DocumentComment.document_id == document_id)
             .order_by(DocumentComment.created_at, DocumentComment.id)
         )
     ).all()
     views = []
-    for row in rows:
+    for row, author_org_id, author_org_name in rows:
         body = content.unseal(
             row.body_sealed,
             purpose=SecretPurpose.DOCUMENT_COMMENT,
@@ -1129,7 +1144,15 @@ async def _comments(
             msg = f"{document_id}:{row.id}"
             raise DocumentUnreadableError(msg)
         views.append(
-            CommentView(row.id, row.version_number, row.author_operator_id, body, row.created_at)
+            CommentView(
+                id=row.id,
+                version_number=row.version_number,
+                author_org_id=author_org_id,
+                author_org_name=author_org_name,
+                author_operator_id=row.author_operator_id if reader_is_owner else None,
+                body=body,
+                created_at=row.created_at,
+            )
         )
     return tuple(views)
 

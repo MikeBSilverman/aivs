@@ -106,6 +106,45 @@ async def test_a_firm_shared_by_its_code_reads_and_its_certificate_reads_too(cli
         assert (await client.get(f"{API}/{document_id}", headers=headers)).status_code == 200
 
 
+@pytest.mark.requirement("SF-106")
+async def test_a_comment_names_its_person_to_the_owner_and_only_its_firm_to_another_firm(
+    client, firms
+):
+    owner = firms["owner"]["person"]
+    document_id = await created(client, owner)
+    granted = await client.post(
+        f"{API}/{document_id}/grants",
+        json={
+            "principal_type": "organization",
+            "sharing_code": await code_of(client, firms["peer"]),
+            "permission": "view",
+        },
+        headers=owner,
+    )
+    assert granted.status_code == 201, granted.text
+    for headers in (owner, firms["peer"]["person"]):
+        commented = await client.post(
+            f"{API}/{document_id}/comments",
+            json={"version_number": 1, "body": "noted"},
+            headers=headers,
+        )
+        assert commented.status_code == 201, commented.text
+
+    owner_read = (await client.get(f"{API}/{document_id}", headers=owner)).json()
+    people = [c["author_operator_id"] for c in owner_read["comments"]]
+    assert all(people)
+
+    for headers in (firms["peer"]["person"], firms["peer"]["machine"]):
+        response = await client.get(f"{API}/{document_id}", headers=headers)
+        assert response.status_code == 200
+        comments = response.json()["comments"]
+        assert sorted((c["author_org_name"], c["author_operator_id"]) for c in comments) == sorted(
+            [(firms["owner"]["org"].name, None), (firms["peer"]["org"].name, None)]
+        )
+        # Not under another key either: neither person's id is anywhere in the body.
+        assert not any(person in response.text for person in people)
+
+
 @pytest.mark.requirement("SF-99")
 async def test_a_wrong_an_unknown_and_an_out_of_bound_code_are_one_404_byte_for_byte(client, firms):
     """Main's check: the answer says nothing about whether a code or a firm exists."""

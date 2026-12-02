@@ -1,0 +1,18 @@
+Mutation M1238: a comment names its person to a grantee at another firm
+Re-applies: _comments before Q48, returning every comment's author_operator_id whoever reads it
+
+Expect red: packages/aivs-server/tests/unit/test_documents.py::test_another_firm_sees_each_comments_firm_and_the_owner_sees_the_person
+Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_a_comment_names_its_person_to_the_owner_and_only_its_firm_to_another_firm
+
+diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+--- a/packages/aivs-server/src/aivs_server/services/documents.py
++++ b/packages/aivs-server/src/aivs_server/services/documents.py
+@@ -1149,7 +1149,7 @@ async def _comments(
+                 version_number=row.version_number,
+                 author_org_id=author_org_id,
+                 author_org_name=author_org_name,
+-                author_operator_id=row.author_operator_id if reader_is_owner else None,
++                author_operator_id=row.author_operator_id,
+                 body=body,
+                 created_at=row.created_at,
+             )

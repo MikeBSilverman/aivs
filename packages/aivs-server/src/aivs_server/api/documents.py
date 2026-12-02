@@ -117,7 +117,10 @@ class VersionOut(BaseModel):
 class CommentOut(BaseModel):
     id: uuid.UUID
     version_number: int
-    author_operator_id: uuid.UUID
+    author_org_id: uuid.UUID
+    author_org_name: str
+    #: Null for a reader outside the owning firm, who sees only the firm (SF-106).
+    author_operator_id: uuid.UUID | None
     body: str
     created_at: dt.datetime
 

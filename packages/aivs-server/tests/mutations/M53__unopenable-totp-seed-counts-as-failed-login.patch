@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_sessions.py::test_an_unopenable
 diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
 --- a/packages/aivs-server/src/aivs_server/auth/sessions.py
 +++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
-@@ -163,7 +163,7 @@
+@@ -164,7 +164,7 @@ def _matching_step(
      seed = secret_box.unseal(
          operator.totp_secret_encrypted, purpose=SecretPurpose.TOTP, subject=operator.id
      )

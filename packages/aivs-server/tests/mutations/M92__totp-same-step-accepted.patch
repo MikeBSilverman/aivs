@@ -6,12 +6,12 @@ Expect red: packages/aivs-server/tests/unit/test_sessions.py::test_a_code_that_h
 diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
 --- a/packages/aivs-server/src/aivs_server/auth/sessions.py
 +++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
-@@ -181,7 +181,7 @@
-         raise SessionRejectedError("totp_seed_unavailable")
-     code_step = matching_totp_step(seed, totp_code, now=now)
+@@ -234,7 +234,7 @@ async def authenticate_operator(
+ 
+     code_step = _matching_step(operator, totp_code, secret_box, password_ok=password_ok, now=now)
      code_is_fresh = code_step is not None and (
 -        operator.last_totp_step is None or code_step > operator.last_totp_step
 +        operator.last_totp_step is None or code_step >= operator.last_totp_step
      )
- 
      if not (password_ok and code_is_fresh):
+         _charge_failed_attempt(operator, now)

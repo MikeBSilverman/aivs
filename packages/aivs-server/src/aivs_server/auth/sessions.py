@@ -108,51 +108,35 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-async def authenticate_operator(
-    session: AsyncSession,
-    *,
-    email: str,
-    password: str,
-    totp_code: str,
-    org_id: uuid.UUID,
-    secret_box: SecretBox,
-    now: dt.datetime,
-) -> Operator:
-    """Verify an operator's credentials, or raise :class:`SessionRejectedError`.
+async def _lock_operator_by_email(session: AsyncSession, normalised: str) -> Operator | None:
+    """The operator with this address, row-locked for the lockout bookkeeping.
 
-    ``org_id`` comes from the client certificate on the request, and the
-    operator must belong to it. That is what stops a stolen credential being
-    replayed from inside a *different* member firm's network path.
+    FOR UPDATE, because the lockout counter is a read-modify-write and the
+    lockout is the only bound on password guessing.
 
-    Every failure raises the same exception type with a different reason token,
-    and the caller renders one message for all of them.
+    Without it, `failed_login_count += 1` is an absolute UPDATE of a value read
+    before the attempt: N concurrent failures all read the same count and all
+    write the same count, so N attempts record one increment and the threshold
+    is never reached. An attacker inside a member firm's certificate-bearing
+    path could then guess without limit, while `locked_until` stayed null and
+    the audit log showed an ordinary run of failures.
+
+    The lock is held across the Argon2 verification that follows, which
+    serialises concurrent attempts against one operator. That is the intent
+    rather than a cost: attempts on one account queue instead of racing, and it
+    is a single row, so there is nothing to deadlock against.
     """
-    normalised = email.strip().lower()
-
-    # FOR UPDATE, because the lockout counter below is a read-modify-write and
-    # the lockout is the only bound on password guessing.
-    #
-    # Without it, `failed_login_count += 1` is an absolute UPDATE of a value read
-    # before the attempt: N concurrent failures all read the same count and all
-    # write the same count, so N attempts record one increment and the threshold
-    # is never reached. An attacker inside a member firm's certificate-bearing
-    # path could then guess without limit, while `locked_until` stayed null and
-    # the audit log showed an ordinary run of failures.
-    #
-    # The lock is held across the Argon2 verification below, which serialises
-    # concurrent attempts against one operator. That is the intent rather than a
-    # cost: attempts on one account queue instead of racing, and it is a single
-    # row, so there is nothing to deadlock against.
-    operator = (
+    return (
         await session.execute(
             select(Operator).where(Operator.email == normalised).with_for_update()
         )
     ).scalar_one_or_none()
 
-    # Verified even when no operator matched, so the response time does not
-    # distinguish a real address from an invented one.
-    password_ok = verify_password(operator.password_hash if operator else None, password)
 
+def _refuse_unusable_operator(
+    operator: Operator | None, *, org_id: uuid.UUID, now: dt.datetime
+) -> Operator:
+    """``operator``, unless it may not sign in from ``org_id`` at all, whatever it presents."""
     if operator is None:
         raise SessionRejectedError("unknown_operator")
     if not operator.is_active:
@@ -165,7 +149,18 @@ async def authenticate_operator(
         # The credential is real but is being presented from another
         # organisation's certificate path.
         raise SessionRejectedError("operator_org_mismatch")
+    return operator
 
+
+def _matching_step(
+    operator: Operator,
+    totp_code: str,
+    secret_box: SecretBox,
+    *,
+    password_ok: bool,
+    now: dt.datetime,
+) -> int | None:
+    """The TOTP step ``totp_code`` matches for ``operator``, or None."""
     seed = secret_box.unseal(
         operator.totp_secret_encrypted, purpose=SecretPurpose.TOTP, subject=operator.id
     )
@@ -185,27 +180,25 @@ async def authenticate_operator(
             extra={"operator_id": str(operator.id)},
         )
         raise SessionRejectedError("totp_seed_unavailable")
-    code_step = matching_totp_step(seed, totp_code, now=now)
-    code_is_fresh = code_step is not None and (
-        operator.last_totp_step is None or code_step > operator.last_totp_step
-    )
+    return matching_totp_step(seed, totp_code, now=now)
 
-    if not (password_ok and code_is_fresh):
-        operator.failed_login_count += 1
-        if operator.failed_login_count >= LOCKOUT_THRESHOLD:
-            operator.locked_until = now + LOCKOUT_DURATION
-            operator.failed_login_count = 0
-        await session.commit()
-        # A valid code already spent is a replay, worth telling apart in the
-        # audit trail; the person signing in sees one message for every failure.
-        replayed = password_ok and code_step is not None
-        raise SessionRejectedError("totp_reused" if replayed else "bad_credentials")
 
+def _charge_failed_attempt(operator: Operator, now: dt.datetime) -> None:
+    operator.failed_login_count += 1
+    if operator.failed_login_count >= LOCKOUT_THRESHOLD:
+        operator.locked_until = now + LOCKOUT_DURATION
+        operator.failed_login_count = 0
+
+
+def _record_successful_login(
+    operator: Operator, password: str, code_step: int | None, now: dt.datetime
+) -> None:
     operator.failed_login_count = 0
     operator.locked_until = None
     operator.last_login_at = now
-    # Under the row lock taken above and in this commit: a second login with the
-    # same code waits for this one and then reads this step.
+    # Under the row lock taken by _lock_operator_by_email and in the caller's
+    # commit: a second login with the same code waits for this one and then
+    # reads this step.
     operator.last_totp_step = code_step
     # A passing password implies a stored hash; federated-only operators never get here.
     if operator.password_hash is not None and needs_rehash(operator.password_hash):
@@ -213,6 +206,45 @@ async def authenticate_operator(
         # current parameters without a migration or a forced password reset.
         operator.password_hash = hash_password(password)
 
+
+async def authenticate_operator(
+    session: AsyncSession,
+    *,
+    email: str,
+    password: str,
+    totp_code: str,
+    org_id: uuid.UUID,
+    secret_box: SecretBox,
+    now: dt.datetime,
+) -> Operator:
+    """Verify an operator's credentials, or raise :class:`SessionRejectedError`.
+
+    ``org_id`` comes from the client certificate on the request, and the
+    operator must belong to it. That is what stops a stolen credential being
+    replayed from inside a *different* member firm's network path.
+
+    Every failure raises the same exception type with a different reason token,
+    and the caller renders one message for all of them.
+    """
+    operator = await _lock_operator_by_email(session, email.strip().lower())
+    # Verified even when no operator matched, so the response time does not
+    # distinguish a real address from an invented one.
+    password_ok = verify_password(operator.password_hash if operator else None, password)
+    operator = _refuse_unusable_operator(operator, org_id=org_id, now=now)
+
+    code_step = _matching_step(operator, totp_code, secret_box, password_ok=password_ok, now=now)
+    code_is_fresh = code_step is not None and (
+        operator.last_totp_step is None or code_step > operator.last_totp_step
+    )
+    if not (password_ok and code_is_fresh):
+        _charge_failed_attempt(operator, now)
+        await session.commit()
+        # A valid code already spent is a replay, worth telling apart in the
+        # audit trail; the person signing in sees one message for every failure.
+        replayed = password_ok and code_step is not None
+        raise SessionRejectedError("totp_reused" if replayed else "bad_credentials")
+
+    _record_successful_login(operator, password, code_step, now)
     # Committed here rather than left to the caller, symmetrically with the
     # failure path above. Deferring it meant a successful login did not clear
     # the lockout counter unless session creation also succeeded -- so a

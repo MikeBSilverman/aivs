@@ -7,14 +7,14 @@ Expect red: packages/aivs-server/tests/unit/test_sessions.py::test_an_earlier_wi
 diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
 --- a/packages/aivs-server/src/aivs_server/auth/sessions.py
 +++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
-@@ -180,9 +180,7 @@
-         )
-         raise SessionRejectedError("totp_seed_unavailable")
-     code_step = matching_totp_step(seed, totp_code, now=now)
+@@ -233,9 +233,7 @@ async def authenticate_operator(
+     operator = _refuse_unusable_operator(operator, org_id=org_id, now=now)
+ 
+     code_step = _matching_step(operator, totp_code, secret_box, password_ok=password_ok, now=now)
 -    code_is_fresh = code_step is not None and (
 -        operator.last_totp_step is None or code_step > operator.last_totp_step
 -    )
 +    code_is_fresh = code_step is not None
- 
      if not (password_ok and code_is_fresh):
-         operator.failed_login_count += 1
+         _charge_failed_attempt(operator, now)
+         await session.commit()

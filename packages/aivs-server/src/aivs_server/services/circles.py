@@ -333,30 +333,13 @@ async def add_circle_members(
             now=now,
         )
 
-    added: list[uuid.UUID] = []
-    roles: dict[str, str] = {}
+    newcomers = [org for org in organisations if org.id not in existing]
+    roles = _open_memberships_for(session, circle, newcomers, role=role, joined_at=joined_at or now)
     repaired: list[uuid.UUID] = []
-    # What each repair replaced: the audit row is the only record of the start
-    # an organisation had, so recording only the new one would lose the access
-    # it was granted or denied before (review L2-P5).
     replaced: dict[str, str] = {}
-    for org in organisations:
-        current = existing.get(org.id)
-        if current is None:
-            joins_as = role if role is not None else default_circle_role(org.org_type)
-            session.add(
-                CircleMembership(
-                    circle_id=circle.id, org_id=org.id, role=joins_as, joined_at=joined_at or now
-                )
-            )
-            roles[str(org.id)] = joins_as.value
-            added.append(org.id)
-        elif joined_at is not None and current.joined_at != joined_at:
-            replaced[str(org.id)] = current.joined_at.astimezone(dt.UTC).isoformat()
-            current.joined_at = joined_at
-            repaired.append(org.id)
-
-    if added or repaired:
+    if joined_at is not None:
+        repaired, replaced = _repair_open_starts(existing, organisations, joined_at=joined_at)
+    if newcomers or repaired:
         await record(
             session,
             action=AuditAction.CIRCLE_MEMBER_ADDED,
@@ -364,7 +347,7 @@ async def add_circle_members(
             resource_type="circle",
             resource_id=str(circle.id),
             details={
-                "org_ids": [str(org_id) for org_id in added],
+                "org_ids": [str(org.id) for org in newcomers],
                 "joined_at_repaired": [str(org_id) for org_id in repaired],
                 "joined_at_replaced": replaced,
                 "roles": roles,
@@ -372,7 +355,50 @@ async def add_circle_members(
             },
         )
 
-    return added
+    return [org.id for org in newcomers]
+
+
+def _open_memberships_for(
+    session: AsyncSession,
+    circle: Circle,
+    newcomers: list[Organization],
+    *,
+    role: CircleRole | None,
+    joined_at: dt.datetime,
+) -> dict[str, str]:
+    """Add an open interval for each newcomer. The role each joined with, by org id."""
+    roles: dict[str, str] = {}
+    for org in newcomers:
+        joins_as = role if role is not None else default_circle_role(org.org_type)
+        session.add(
+            CircleMembership(circle_id=circle.id, org_id=org.id, role=joins_as, joined_at=joined_at)
+        )
+        roles[str(org.id)] = joins_as.value
+    return roles
+
+
+def _repair_open_starts(
+    existing: dict[uuid.UUID, CircleMembership],
+    organisations: list[Organization],
+    *,
+    joined_at: dt.datetime,
+) -> tuple[list[uuid.UUID], dict[str, str]]:
+    """Move each present member's open start to ``joined_at``. Those moved, and what each replaced.
+
+    What each repair replaced is returned because the audit row is the only
+    record of the start an organisation had: recording only the new one would
+    lose the access it was granted or denied before (review L2-P5).
+    """
+    repaired: list[uuid.UUID] = []
+    replaced: dict[str, str] = {}
+    for org in organisations:
+        current = existing.get(org.id)
+        if current is None or current.joined_at == joined_at:
+            continue
+        replaced[str(org.id)] = current.joined_at.astimezone(dt.UTC).isoformat()
+        current.joined_at = joined_at
+        repaired.append(org.id)
+    return repaired, replaced
 
 
 #: Who closed a membership interval by hand. (``rule`` is reconciliation's own.)
@@ -550,33 +576,11 @@ async def reconcile_circle(
     eligible = await _orgs_matching_rule(session, circle)
 
     added = sorted(eligible - set(open_rows) - excluded, key=str)
-    types = await _org_types(session, added)
-    for org_id in added:
-        session.add(
-            CircleMembership(
-                circle_id=circle.id,
-                org_id=org_id,
-                role=default_circle_role(types[org_id]),
-                managed_by_rule=True,
-                joined_at=now,
-            )
-        )
-
+    await _open_rule_memberships(session, circle, added, now=now)
     of_type = await _orgs_of_rule_type(session, circle)
-    removed = sorted(
-        (
-            org_id
-            for org_id, row in open_rows.items()
-            if row.managed_by_rule and org_id not in of_type
-        ),
-        key=str,
-    )
-    for org_id in removed:
-        open_rows[org_id].left_at = now
-        open_rows[org_id].ended_by = "rule"
+    removed = _close_rule_memberships(open_rows, of_type, now=now)
 
     result = ReconcileResult(added=tuple(added), removed=tuple(removed))
-
     if result.changed:
         await record(
             session,
@@ -592,8 +596,41 @@ async def reconcile_circle(
                 "removed": [str(i) for i in removed],
             },
         )
-
     return result
+
+
+async def _open_rule_memberships(
+    session: AsyncSession, circle: Circle, org_ids: list[uuid.UUID], *, now: dt.datetime
+) -> None:
+    types = await _org_types(session, org_ids)
+    for org_id in org_ids:
+        session.add(
+            CircleMembership(
+                circle_id=circle.id,
+                org_id=org_id,
+                role=default_circle_role(types[org_id]),
+                managed_by_rule=True,
+                joined_at=now,
+            )
+        )
+
+
+def _close_rule_memberships(
+    open_rows: dict[uuid.UUID, CircleMembership], of_type: set[uuid.UUID], *, now: dt.datetime
+) -> list[uuid.UUID]:
+    """Close each rule-managed interval whose organisation's type left the rule. Those closed."""
+    removed = sorted(
+        (
+            org_id
+            for org_id, row in open_rows.items()
+            if row.managed_by_rule and org_id not in of_type
+        ),
+        key=str,
+    )
+    for org_id in removed:
+        open_rows[org_id].left_at = now
+        open_rows[org_id].ended_by = "rule"
+    return removed
 
 
 async def reconcile_circles_for_org(

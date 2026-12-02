@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_circle_roles.py::test_a_members
 diff --git a/packages/aivs-server/src/aivs_server/services/circles.py b/packages/aivs-server/src/aivs_server/services/circles.py
 --- a/packages/aivs-server/src/aivs_server/services/circles.py
 +++ b/packages/aivs-server/src/aivs_server/services/circles.py
-@@ -508,7 +508,7 @@
+@@ -608,7 +608,7 @@ async def _open_rule_memberships(
              CircleMembership(
                  circle_id=circle.id,
                  org_id=org_id,

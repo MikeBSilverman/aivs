@@ -22,5 +22,5 @@ diff --git a/packages/aivs-server/src/aivs_server/services/circles.py b/packages
 -            now=now,
 -        )
  
-     added: list[uuid.UUID] = []
-     roles: dict[str, str] = {}
+     newcomers = [org for org in organisations if org.id not in existing]
+     roles = _open_memberships_for(session, circle, newcomers, role=role, joined_at=joined_at or now)

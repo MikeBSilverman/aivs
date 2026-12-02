@@ -499,3 +499,60 @@ def test_no_call_hands_the_app_clock_to_a_visibility_decision(repo_root):
         if (str(path.relative_to(src)), callee) not in _APP_CLOCK_ALLOWED
     )
     assert unexplained == []
+
+
+def _lock_clock_functions(source: str) -> set[str]:
+    """Functions whose ``now`` defaults to ``None``: they stamp on the clock they
+    read under the publication or circle lock, and take ``now`` only from tests."""
+    found = set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        arguments = node.args
+        named = [*zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True)]
+        positional_defaults = arguments.args[len(arguments.args) - len(arguments.defaults) :]
+        named += zip(positional_defaults, arguments.defaults, strict=True)
+        if any(
+            arg.arg == "now" and isinstance(default, ast.Constant) and default.value is None
+            for arg, default in named
+        ):
+            found.add(node.name)
+    return found
+
+
+def _calls_passing_now(source: str, callees: set[str]) -> list[str]:
+    """Calls in ``source`` to one of ``callees`` that pass ``now=`` at all."""
+    return [
+        ast.unparse(node.func).rsplit(".", 1)[-1]
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and ast.unparse(node.func).rsplit(".", 1)[-1] in callees
+        and any(keyword.arg == "now" for keyword in node.keywords)
+    ]
+
+
+@pytest.mark.requirement("SF-10")
+def test_no_production_call_overrides_the_clock_read_under_the_lock(repo_root):
+    """Distribution, early release, the sweeper, revocation and circle rules
+    read the database's clock *after* taking their lock, and accept ``now`` for
+    tests only. The audit above sees only a literal ``now=dt.datetime.now()``;
+    ``stamp = dt.datetime.now(dt.UTC)`` then ``now=stamp`` passed it, and would
+    have stamped content on a replica's clock, below cursors already issued.
+    Any production value here is wrong, whichever clock it came from: it was
+    read before the lock."""
+    src = repo_root / "packages/aivs-server/src/aivs_server"
+    sources = {path.relative_to(src): path.read_text() for path in src.rglob("*.py")}
+    lock_clock = set().union(*(_lock_clock_functions(text) for text in sources.values()))
+    overridden = sorted(
+        f"{path}: {callee}"
+        for path, text in sources.items()
+        for callee in _calls_passing_now(text, lock_clock)
+    )
+    assert lock_clock >= {
+        "distribute_submission",
+        "release_embargo_now",
+        "sweep_due_embargoes",
+        "revoke_contribution",
+        "reconcile_circle",
+    }, "the detector no longer recognises the functions it exists to guard"
+    assert overridden == []

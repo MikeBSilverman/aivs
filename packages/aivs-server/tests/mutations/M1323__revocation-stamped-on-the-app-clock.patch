@@ -1,0 +1,30 @@
+Mutation M1323: a router reads the app clock into a variable and hands it to a function that stamps under the publication lock
+Re-applies: content stamped on a replica's clock (c6a00ab's defect), by the route the literal-argument audit cannot see: `now=stamp`, not `now=dt.datetime.now(...)`
+
+Expect red: packages/aivs-server/tests/unit/test_one_clock.py::test_no_production_call_overrides_the_clock_read_under_the_lock
+
+diff --git a/packages/aivs-server/src/aivs_server/api/submissions.py b/packages/aivs-server/src/aivs_server/api/submissions.py
+index de8c82e..46729f5 100644
+--- a/packages/aivs-server/src/aivs_server/api/submissions.py
++++ b/packages/aivs-server/src/aivs_server/api/submissions.py
+@@ -11,6 +11,7 @@ of every target circle.
+ 
+ from __future__ import annotations
+ 
++import datetime as dt
+ import uuid
+ from typing import Annotated
+ 
+@@ -623,8 +624,11 @@ async def revoke(
+     submission = await _require_visible_submission(
+         session, ctx, submission_id, for_update=uses_staff_database(ctx), key=key
+     )
++    stamp = dt.datetime.now(dt.UTC)
+     try:
+-        result = await revoke_contribution(session, ctx, submission, key=key, reason=payload.reason)
++        result = await revoke_contribution(
++            session, ctx, submission, key=key, reason=payload.reason, now=stamp
++        )
+         await session.commit()
+     except SubmissionError as exc:
+         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc

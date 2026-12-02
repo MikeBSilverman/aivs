@@ -1,0 +1,16 @@
+Mutation M1292: an enrolment code works on another firm's certificate
+Re-applies: _may_enrol without the certificate's organisation
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_a_code_works_once_and_only_on_its_own_firms_certificate
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/staff_auth.py b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
+--- a/packages/aivs-server/src/aivs_server/auth/staff_auth.py
++++ b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
+@@ -292,7 +292,6 @@ def _may_enrol(person: Operator, *, org_id: uuid.UUID, now: dt.datetime) -> bool
+     """An active person of the certificate's own firm, with a link not yet expired."""
+     return (
+         person.is_active
+-        and person.org_id == org_id
+         and person.enrolment_expires_at is not None
+         and person.enrolment_expires_at > now
+     )

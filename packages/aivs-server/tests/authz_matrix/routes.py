@@ -173,6 +173,10 @@ class RouteClass(enum.StrEnum):
     DOCUMENT_ARTIFACT = "document artifact"
     #: A firm's document sharing code: its own org admins; everyone else 403.
     SHARING_CODE = "sharing code"
+    #: A member firm's people -- listing, inviting, turning off (R21, L-P1):
+    #: its own org admin and the ISAC's membership staff; everyone else 404,
+    #: as for an organisation that does not exist.
+    PEOPLE = "people"
     #: Proposing values for the member's object: whoever can read it (the peer,
     #: the ISAC's reviewers); its owner 403, since it versions its own; 404 for
     #: whoever cannot read it.
@@ -1100,8 +1104,44 @@ ROUTES: tuple[RouteCase, ...] = (
         RouteClass.WEBHOOK_DELETE,
         lambda world: (f"{API}/webhooks/{world.webhook_id}", None),
     ),
+    # ----- a member firm's people ---------------------------------------------
+    RouteCase("GET", "/api/v1/orgs/{org_id}/people", RouteClass.PEOPLE, _org("member", "/people")),
+    RouteCase(
+        "POST",
+        "/api/v1/orgs/{org_id}/people",
+        RouteClass.PEOPLE,
+        _org(
+            "member",
+            "/people",
+            {
+                "email": "invited@matrix-people.example",
+                "display_name": "Matrix Invitee",
+                "roles": ["analyst"],
+            },
+        ),
+    ),
+    RouteCase(
+        "POST",
+        "/api/v1/orgs/{org_id}/people/{operator_id}/deactivate",
+        RouteClass.PEOPLE,
+        lambda world: (
+            f"{API}/orgs/{world.orgs['member']}/people/{world.deactivatable_person_id}/deactivate",
+            None,
+        ),
+    ),
     # ----- sign in -----------------------------------------------------------
     RouteCase("GET", "/portal/login", RouteClass.SIGN_IN, _fixed("/portal/login"), is_portal=True),
+    RouteCase("GET", "/portal/enrol", RouteClass.SIGN_IN, _fixed("/portal/enrol"), is_portal=True),
+    RouteCase(
+        "POST",
+        "/portal/enrol",
+        RouteClass.SIGN_IN,
+        _fixed(
+            "/portal/enrol",
+            {"code": "not-a-code", "password": "x" * 16, "password_again": "x" * 16},
+        ),
+        is_portal=True,
+    ),
     RouteCase(
         "POST",
         "/portal/login",

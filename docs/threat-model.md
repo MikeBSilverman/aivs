@@ -549,6 +549,22 @@ disclosure question (SF-97).
 | A bad model release says wrong things for weeks. | Each read records the provider, the model asked for and reported, the prompt template and the content's marking, append-only, so its findings can be found and set aside (SF-96). |
 | Overturned model findings, used later as the labelled set, are poisoned by a member who games what gets overturned. | Not yet a risk: the evaluation that will use overturns is planned, not built. When it is, overturns come from editors, never from members. |
 
+## Cross-cutting: a member firm's people (SF-110)
+
+A firm's org admin, or the ISAC's membership staff, invites a person; the
+person enrols themselves on the certificate listener with a one-time code;
+either can turn a person off. Two new doors: the people API, and the
+enrolment page, which runs before any session exists.
+
+| What goes wrong | What stops it |
+| --- | --- |
+| A firm's admin lists, invites or turns off another firm's people, or learns which firms exist by trying ids. | Every one is decided on the organisation's row under its lock against `can_manage_people`, and an id naming another firm gets the 404 an unknown id gets, byte for byte (SF-110). |
+| An admin probes whether a peer's address is registered on the instance, since addresses are unique. | An invitation is refused for any address outside the inviter's firm's recorded mail domains, before uniqueness is looked at; the refusal for a peer's taken address and a peer's free one is the same body (SF-110). |
+| An inviter holds the person's credentials. | The person has no password and no second factor until they set their own through the code; the code is kept only as its SHA-256. The inviter can still use the code first (R56). |
+| A code leaks from a mailbox or a chat and is used from outside the firm. | It works once, for 72 hours, and only on a certificate of the person's own firm; every refusal is one message, and each is audited with its reason (SF-110). |
+| A compromised session mints ISAC editors, or turns off every system admin. | ISAC staff are never invited in the app, only created from the host; turning staff off needs a system admin, and the last active one is refused under a lock that two concurrent requests cannot both pass (SF-110). |
+| A person turned off keeps reading through a session already open. | Deactivation revokes every session they hold in the same transaction, and kills a pending code (SF-110). |
+
 ## Consolidated residual risk register
 
 | # | Residual risk | Severity | Owner |
@@ -571,7 +587,7 @@ disclosure question (SF-97).
 | R18 | A member's digest relay learns how many items of each marking it received and when, and the affected products below RED. | Low | Member firms opt in per organisation; the ISAC names the relay as a subprocessor |
 | R19 | The audit stream waits behind the oldest running transaction on the whole database cluster: a connection left idle in a transaction stalls the SIEM's feed (it never skips). | Low | Hosting ISAC — runbook §9.6; monitor for idle-in-transaction connections |
 | R20 | A posture is kept as its current statement only, so an evidence pack shows the posture now and when it last changed, not its history. | Low | Member — draw and keep packs at the points a regulator will ask about |
-| R21 | A member's auditor role is enforced but cannot yet be created: operators are created only from the host for the ISAC. | Low | Lands with member operator management (Phase L) |
+| R21 | Closed by SF-110 (2026-12-02). A member's auditor role was enforced but could not be created: operators were created only from the host for the ISAC. | — | Closed: a member's org admin or the ISAC's membership staff invite one, with an end date |
 | R22 | An agreed condition set that is wrong narrows exposure for every member relying on it: agreement is between sources, not a proof, and a member who checks a condition and finds it absent records itself not affected. | Medium | ISAC editors (review; `reproduced` and `unknowns` shown); members confirm with the stated check |
 | R23 | A source can contest a correct condition set and return every member to "assume affected" for that vulnerability. | Low | ISAC editors resolve contested views; fails wide by design |
 | R24 | Whoever holds the attribution key and a database dump recovers who filed what, anonymous filers included. | Medium | Hosting ISAC -- key kept apart from backups; rekey on suspected disclosure of the key alone (runbook §7.4a) |
@@ -606,6 +622,7 @@ disclosure question (SF-97).
 | R53 | Accepted by design (Mike, Q44, 2026-12-01). Salesforce, and whoever can edit an Account's domain field or the integration user's access, can propose changes to members' mail domains (SF-105). A proposal records nothing: membership staff approve each one, through SF-104's writer. What remains: an approver who trusts the CRM without checking, and the connected app's private key, which can read every Account's domain field the integration user can read (not write: the user is read-only). A key or token for another Salesforce org reads nothing, since the token's instance must be the configured one. | Low | Approve against the member's own records, not Salesforce's word; scope the integration user to Account and the one field; keep the key as a file secret (runbook §9.11). |
 | R54 | Accepted by design (Mike, Q46, 2026-12-01). Whoever holds the SCIM bearer token can turn off any person the member issuer linked, across every member firm, until the token is rotated (SF-108). That includes a linked person who also signs in with a certificate and password: deliberately, since a directory leaver has left the firm. It cannot create, elevate, rename or read content, reach ISAC staff, or turn back on a person AIVS deactivated. The harm is availability: members' people locked out, each turn-off audited. The token travels in the directory vendor's provisioning service, outside the ISAC's control. | Medium | Keep only its SHA-256 on the instance; rotate on any suspicion with the previous digest set for the overlap (runbook §9.12); watch `operator.directory_deactivated` rows in bulk. |
 | R55 | Open (Q51, 2026-12-02). The extension definitions served at `/api/v1/stix/extension-definitions` (SF-107) name their JSON Schemas at `https://schemas.aivs.example/...`, a reserved domain that never resolves: a member's tool that fetches the schema gets nothing, and one that validates against it fails. Nobody can register the domain, so nothing false can be served from it. The URL travels with every definition a member stores, so once members hold it, changing it means a new version of each definition. | Low | Before the first production instance: choose a domain the project will keep, publish the schemas there, and change each definition's `schema` and each schema's `$id` in one release (deployment-topology §5). Close this row with that commit. |
+| R56 | Accepted by design (SF-110, 2026-12-02). Whoever invites a person sees the one-time enrolment code, so a firm's org admin could enrol an invitee itself, including an auditor meant to review that admin's own actions. The code works only on the firm's own certificate, and the invitation, the enrolment and every later sign-in are audited under the operator's id, so the act is recorded, not prevented. An ISAC that wants a member's auditor independent of the firm's admins has membership staff invite it and hand the code to the auditor directly. | Low | Member firm's own controls over its admins; ISAC membership staff invite auditors where independence matters (runbook §2.6) |
 | R11 | Webhook SSRF residual via DNS rebinding. | Low | Resolve-and-pin; egress policy |
 | R12 | A member firm can poison the corpus with plausible false findings. | Low–Medium | Reviewer judgement |
 

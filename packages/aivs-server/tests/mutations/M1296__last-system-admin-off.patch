@@ -1,0 +1,17 @@
+Mutation M1296: the last active system admin can be turned off
+Re-applies: deactivate_operator without the last-admin refusal
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_the_last_system_admin_is_never_turned_off
+
+diff --git a/packages/aivs-server/src/aivs_server/services/operators.py b/packages/aivs-server/src/aivs_server/services/operators.py
+--- a/packages/aivs-server/src/aivs_server/services/operators.py
++++ b/packages/aivs-server/src/aivs_server/services/operators.py
+@@ -264,7 +264,7 @@ async def deactivate_operator(
+     """
+     if not operator.is_active:
+         return 0
+-    if OperatorRole.SYSTEM_ADMIN in operator.roles and await _active_system_admins(session) <= 1:
++    if False:
+         msg = "this is the last active system admin; create another from the host first"
+         raise OperatorError(msg)
+     operator.is_active = False

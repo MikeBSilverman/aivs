@@ -46,6 +46,7 @@ from aivs_server.api import (
     lint,
     meta,
     notification_settings,
+    people,
     proposals,
     scim,
     search,
@@ -81,6 +82,7 @@ from aivs_server.notify.email import dispatch_pending_email
 from aivs_server.observability import run_periodically
 from aivs_server.portal import admin_routes as portal_admin_routes
 from aivs_server.portal import document_routes as portal_document_routes
+from aivs_server.portal import enrol_routes as portal_enrol_routes
 from aivs_server.portal import reading_routes as portal_reading_routes
 from aivs_server.portal import routes as portal_routes
 from aivs_server.portal import sso_routes as portal_sso_routes
@@ -445,9 +447,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notification_settings.router)
     app.include_router(sector_events.router)
     app.include_router(lead_time.router)
+    app.include_router(people.router)
     app.include_router(documents.router)
     app.include_router(proposals.router)
     app.include_router(extension_definitions.router)
+    app.include_router(portal_enrol_routes.router)
     app.include_router(portal_routes.router)
     app.include_router(portal_admin_routes.router)
     app.include_router(portal_sso_routes.router)

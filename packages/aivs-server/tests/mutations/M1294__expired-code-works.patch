@@ -1,0 +1,14 @@
+Mutation M1294: an expired enrolment code still works
+Re-applies: _may_enrol without the expiry
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_an_expired_code_is_refused
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/staff_auth.py b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
+--- a/packages/aivs-server/src/aivs_server/auth/staff_auth.py
++++ b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
+@@ -294,5 +294,4 @@ def _may_enrol(person: Operator, *, org_id: uuid.UUID, now: dt.datetime) -> bool
+         person.is_active
+         and person.org_id == org_id
+         and person.enrolment_expires_at is not None
+-        and person.enrolment_expires_at > now
+     )

@@ -289,6 +289,36 @@ Ask the member to hit `GET /taxii2/` and `GET /{api-root}/collections/`. If they
 get `{}` from the collections endpoint, they are in no circles — that is a
 correct, spec-conformant response and usually means step 2.4 was missed.
 
+### 2.6 A member firm's people
+
+A firm's org admin manages its own people; you can do it for any member
+firm. Record the firm's mail domains first (§9.11's queue, or by hand): an
+invitation is refused for an address outside them, because addresses are
+unique on the instance and a refusal elsewhere would say whose address is
+registered.
+
+```bash
+# Invite: analyst, org_admin, or auditor (an auditor needs an end date)
+curl ... -X POST /api/v1/orgs/<org-id>/people \
+  -d '{"email": "a.person@firm.example", "display_name": "A Person",
+       "roles": ["auditor"], "role_expires_at": "2027-03-31T00:00:00+00:00"}'
+# -> {"operator_id": ..., "enrolment_code": "...", "enrol_at": "/portal/enrol"}
+
+GET  /api/v1/orgs/<org-id>/people                           # who, and who has not enrolled
+POST /api/v1/orgs/<org-id>/people/<operator-id>/deactivate  # off, sessions ended
+```
+
+Hand the code to the person by a channel you trust; it is shown once. They
+open `/portal/enrol` with their firm's certificate and set their own
+password and authenticator. Whoever holds the code can enrol, so for an
+auditor meant to be independent of the firm's admins, invite it yourself
+and give the code to the auditor directly (threat model R56). A code that
+expires (72 hours) is replaced by deactivating the person and inviting again.
+
+The ISAC's own staff are still created only from the host (§1.3). A system
+admin may turn one off with the same deactivate route on the ISAC's own
+organisation; the last active system admin is refused.
+
 ---
 
 ## 3. Managing circles
@@ -1144,7 +1174,7 @@ the member has fixed its mailbox, the next digest is a new message.
 
 An auditor reads the audit trail and receipts and nothing else (SF-78). At the
 ISAC it reads the whole instance; a member's auditor would read only its own
-organisation's rows, but no path creates one yet. Create the ISAC's auditor
+organisation's rows; invite one as in §2.6. Create the ISAC's own auditor
 from the host, with the date the engagement ends; the role is held alone, and
 the database refuses an auditor without an end date:
 

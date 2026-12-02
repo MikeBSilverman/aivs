@@ -143,6 +143,7 @@ EXPECTED: Mapping[RouteClass, Mapping[Principal, Outcome]] = {
         **dict.fromkeys(CERTIFICATE_ONLY, S),
     },
     RouteClass.MEMBERSHIP: _allow(P.ISAC_MEMBERSHIP, otherwise=F),
+    RouteClass.PEOPLE: _allow(P.MEMBER_ORG_ADMIN, P.ISAC_MEMBERSHIP, otherwise=N),
     RouteClass.QUARANTINE: _allow(P.ISAC_MEMBERSHIP, P.ISAC_EDITOR, P.SYSTEM_ADMIN, otherwise=F),
     RouteClass.RECONNECT: _allow(P.ISAC_MEMBERSHIP, P.ISAC_EDITOR, otherwise=F),
     RouteClass.CERTIFICATE_REVOKE: _allow(P.ISAC_MEMBERSHIP, otherwise=N),
@@ -262,6 +263,10 @@ EXPECTED: Mapping[RouteClass, Mapping[Principal, Outcome]] = {
 SIGN_IN_ROUTES: Mapping[tuple[str, str], Outcome] = {
     ("/portal/login", "GET"): A,
     ("/portal/login", "POST"): F,
+    # Enrolment is sign-in's sibling: the form for anyone, and a post without
+    # the form's own CSRF cookie refused before any code is looked at.
+    ("/portal/enrol", "GET"): A,
+    ("/portal/enrol", "POST"): F,
     ("/portal/logout", "POST"): S,
 }
 

@@ -55,17 +55,32 @@ from __future__ import annotations
 import datetime as dt
 import secrets
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aivs_schemas.enums import AckType, AckVia, NotificationCadence, ReadingDepth, SubmissionState
+from aivs_schemas.enums import (
+    AckType,
+    AckVia,
+    NotificationCadence,
+    OperatorRole,
+    ReadingDepth,
+    SubmissionState,
+)
 from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.attribution_key import AttributionKey
 from aivs_server.auth.context import AuthContext
-from aivs_server.auth.policy import PolicyDeniedError, can_view_submission, uses_staff_database
+from aivs_server.auth.policy import (
+    PolicyDeniedError,
+    can_manage_people,
+    can_view_submission,
+    uses_staff_database,
+)
 from aivs_server.auth.secretbox import SecretBox, SecretPurpose
 from aivs_server.db.clock import database_now
 from aivs_server.db.engine import get_sessionmaker
@@ -73,6 +88,7 @@ from aivs_server.db.models import (
     Acknowledgment,
     Circle,
     ClientCertificate,
+    Operator,
     Organization,
     OrgPosture,
     Submission,
@@ -95,6 +111,7 @@ from aivs_server.services.member_settings import (
     change_notification_settings,
     store_default_depth,
 )
+from aivs_server.services.operators import OperatorError, deactivate_operator, invite_operator
 from aivs_server.services.org_status import load_org_for_update
 from aivs_server.services.posture import VexStatement, record_posture
 from aivs_server.services.proxy_filing import confirm_proxy_filing
@@ -102,10 +119,13 @@ from aivs_server.services.quarantine import quarantine_org
 from aivs_server.services.submissions import apply_transition, load_submission, update_submission
 
 __all__ = [
+    "Invitation",
     "assert_own_receipt",
     "confirm_own_proxy_filing",
     "contribute_own",
+    "deactivate_person",
     "delete_own_webhook",
+    "invite_person",
     "quarantine_organisation",
     "receive_own_envelope",
     "record_own_posture",
@@ -488,4 +508,100 @@ async def delete_own_webhook(
             resource_type="webhook",
             resource_id=str(webhook_id),
         )
+        return True
+
+
+# ---------------------------------------------------------------------------
+# A member firm's people (R21, L-P1: the member login holds nothing on operators)
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Invitation:
+    operator_id: uuid.UUID
+    #: The enrolment link's token, shown once to the inviter and never stored.
+    token: str
+
+
+async def invite_person(
+    session: AsyncSession,
+    ctx: AuthContext,
+    *,
+    org_id: uuid.UUID,
+    email: str,
+    display_name: str,
+    roles: Sequence[OperatorRole],
+    role_expires_at: dt.datetime | None,
+) -> Invitation | None:
+    """Invite a person to ``org_id``; ``None`` if it is absent or not the caller's to manage.
+
+    Who may is decided on the organisation's row read under its lock
+    (``policy.can_manage_people``): a member's admin whose invitation waited
+    on a quarantine must not then add a person to a firm that is cut off.
+    ``OperatorError`` as ``invite_operator`` raises it.
+    """
+    if not _names_own_firm(ctx, org_id):
+        return None
+    async with _writer(session, ctx) as writer:
+        organisation = await load_org_for_update(writer, org_id)
+        if organisation is None or not can_manage_people(ctx, organisation):
+            return None
+        operator, token = await invite_operator(
+            writer,
+            ctx,
+            organisation=organisation,
+            email=email,
+            display_name=display_name,
+            roles=roles,
+            role_expires_at=role_expires_at,
+            now=await database_now(writer),
+        )
+        await _flush_new_person(writer)
+        return Invitation(operator_id=operator.id, token=token)
+
+
+def _names_own_firm(ctx: AuthContext, org_id: uuid.UUID) -> bool:
+    """A member names its own firm or nothing; the ISAC's staff may name any.
+
+    Unlike quarantine, which acts on the member's own row whatever id it sent,
+    an id naming another firm here is that firm's people, so it gets the 404
+    an unknown id gets rather than quietly acting on the caller's own.
+    """
+    return uses_staff_database(ctx) or org_id == ctx.org_id
+
+
+async def _flush_new_person(writer: AsyncSession) -> None:
+    """Flush, turning the unique-address refusal into one the inviter can act on.
+
+    Only an address in the firm's own domains reaches here, so saying it is
+    taken tells the inviter about its own firm and nobody else.
+    """
+    try:
+        await writer.flush()
+    except IntegrityError as exc:
+        msg = "a person with this address already exists"
+        raise OperatorError(msg) from exc
+
+
+async def deactivate_person(
+    session: AsyncSession, ctx: AuthContext, *, org_id: uuid.UUID, operator_id: uuid.UUID
+) -> bool:
+    """Turn off one of ``org_id``'s people. ``False`` if absent or not the caller's to manage.
+
+    The person is looked up within the organisation, so an id from another
+    firm is the same "absent" an unknown one is.
+    """
+    if not _names_own_firm(ctx, org_id):
+        return False
+    async with _writer(session, ctx) as writer:
+        organisation = await load_org_for_update(writer, org_id)
+        if organisation is None or not can_manage_people(ctx, organisation):
+            return False
+        person = await writer.scalar(
+            select(Operator)
+            .where(Operator.id == operator_id, Operator.org_id == organisation.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if person is None:
+            return False
+        await deactivate_operator(writer, ctx, person, now=await database_now(writer))
         return True

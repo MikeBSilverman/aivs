@@ -1,0 +1,17 @@
+Mutation M1298: any ISAC staff member may turn off another
+Re-applies: can_deactivate_staff admitting every ISAC human
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_a_system_admin_turns_off_isac_staff_and_nobody_else_does
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/policy.py b/packages/aivs-server/src/aivs_server/auth/policy.py
+--- a/packages/aivs-server/src/aivs_server/auth/policy.py
++++ b/packages/aivs-server/src/aivs_server/auth/policy.py
+@@ -754,7 +754,7 @@ def can_deactivate_staff(ctx: AuthContext) -> bool:
+     Stopping is the safe direction, so it is in the app; creating staff is not
+     (``services.operators``).
+     """
+-    return is_system_admin(ctx)
++    return is_isac_staff(ctx)
+ 
+ 
+ def can_register_certificate(ctx: AuthContext, organisation: Organization) -> bool:

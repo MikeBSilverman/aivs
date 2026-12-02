@@ -344,6 +344,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 | G | The repository is public on GitHub, done ahead of its place in the order |
 | I | Text documents with immutable sealed versions, comments, document-only grants with expiry and sharing codes; finishing files a STIX `report`; versioned amendments (409 when stale) and proposals on received objects |
 | — | Search over what the caller may read (SF-11) |
+| — | A member firm's people managed in the app: its org admin or ISAC membership staff invite analysts, admins and auditors, who enrol themselves with a one-time code on their firm's certificate; deactivation ends their sessions (SF-110) |
 | — | The STIX extension definitions served for members' TIPs to import (SF-107; schema URLs still placeholders, R55); the 90-day address rule applied to Sigma, Snort, Suricata, KQL and SPL rules as well as STIX patterns (SF-46) |
 
 **Remaining, in order**
@@ -380,6 +381,5 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 ### Open points
 
 1. **The coordinated embargo release is not built.** The `coordinated` embargo policy is documented as advisory in both extension schemas: the server never releases on a vendor's acknowledgement. Building that release, or refusing the value at ingest, is a plan item.
-2. **A member auditor cannot be created yet.** The role is enforced, but operators are created only from the host for the ISAC or by SSO's first sign-in, always as an analyst (threat model R21).
-3. **The extension schema URLs are placeholders.** They name `schemas.aivs.example` until the project's permanent schema domain is chosen, which must happen before the first production instance (threat model R55).
-4. **Nothing is proved at production scale.** The performance and recovery figures are targets without tests (`non-functional-requirements.md`, "Targets").
+2. **The extension schema URLs are placeholders.** They name `schemas.aivs.example` until the project's permanent schema domain is chosen, which must happen before the first production instance (threat model R55).
+3. **Nothing is proved at production scale.** The performance and recovery figures are targets without tests (`non-functional-requirements.md`, "Targets").

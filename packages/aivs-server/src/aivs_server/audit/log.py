@@ -115,6 +115,9 @@ class AuditAction:
     ANONYMITY_REVEALED = "anonymity.reveal"
     ORG_CREATED = "org.created"
     OPERATOR_CREATED = "operator.created"
+    OPERATOR_DEACTIVATED = "operator.deactivated"
+    OPERATOR_ENROLLED = "operator.enrolled"
+    OPERATOR_ENROLMENT_REFUSED = "operator.enrolment_refused"
     #: The member directory turned a federated person off, or back on, over
     #: SCIM (Q46).
     OPERATOR_DIRECTORY_DEACTIVATED = "operator.directory_deactivated"

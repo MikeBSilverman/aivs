@@ -1,0 +1,17 @@
+Mutation M1295: a deactivated person's open sessions go on working
+Re-applies: deactivate_operator turning the flag off and nothing else
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_deactivating_a_person_ends_their_sessions_and_their_sign_in
+
+diff --git a/packages/aivs-server/src/aivs_server/services/operators.py b/packages/aivs-server/src/aivs_server/services/operators.py
+--- a/packages/aivs-server/src/aivs_server/services/operators.py
++++ b/packages/aivs-server/src/aivs_server/services/operators.py
+@@ -270,7 +270,7 @@ async def deactivate_operator(
+     operator.is_active = False
+     operator.enrolment_token_sha256 = None
+     operator.enrolment_expires_at = None
+-    ended = await _end_sessions(session, operator.id, now=now)
++    ended = 0
+     await record(
+         session,
+         action=AuditAction.OPERATOR_DEACTIVATED,

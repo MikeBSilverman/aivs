@@ -1,0 +1,17 @@
+Mutation M1293: an enrolment code is not spent by its use
+Re-applies: complete_enrolment leaving the code in place
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_a_code_works_once_and_only_on_its_own_firms_certificate
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/staff_auth.py b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
+--- a/packages/aivs-server/src/aivs_server/auth/staff_auth.py
++++ b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
+@@ -273,8 +273,6 @@ async def complete_enrolment(
+             seed, purpose=SecretPurpose.TOTP, subject=person.id
+         )
+         person.totp_enrolled_at = now
+-        person.enrolment_token_sha256 = None
+-        person.enrolment_expires_at = None
+         await record(
+             session,
+             action=AuditAction.OPERATOR_ENROLLED,

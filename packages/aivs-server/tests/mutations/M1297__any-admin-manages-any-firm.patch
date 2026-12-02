@@ -1,0 +1,16 @@
+Mutation M1297: any firm's org admin may manage any member firm's people
+Re-applies: can_manage_people without the caller's own organisation
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_a_firms_admin_cannot_reach_another_firms_people
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/policy.py b/packages/aivs-server/src/aivs_server/auth/policy.py
+--- a/packages/aivs-server/src/aivs_server/auth/policy.py
++++ b/packages/aivs-server/src/aivs_server/auth/policy.py
+@@ -743,7 +743,6 @@ def can_manage_people(ctx: AuthContext, organisation: Organization) -> bool:
+         return True
+     return (
+         is_org_admin(ctx)
+-        and ctx.org_id == organisation.id
+         and organisation.status is OrgStatus.ACTIVE
+     )
+ 

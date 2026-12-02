@@ -38,11 +38,12 @@ import datetime as dt
 import uuid
 from collections.abc import AsyncIterator, Iterable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aivs_schemas.enums import PostureStatus, ReadingDepth
+from aivs_schemas.enums import OperatorRole, PostureStatus, ReadingDepth
 from aivs_server.audit.log import AuditAction
 from aivs_server.auth.context import AuthContext
 from aivs_server.auth.policy import audit_scope, uses_staff_database
@@ -72,6 +73,7 @@ from aivs_server.services.posture_reads import (
 from aivs_server.services.vulnerability_objects import last_read_at
 
 __all__ = [
+    "Person",
     "audit_page",
     "first_pass_of",
     "inbox_posts_since",
@@ -86,6 +88,7 @@ __all__ = [
     "own_postures_of",
     "own_retrievals",
     "own_webhooks",
+    "people_of",
     "receipt_page",
     "submission_history",
     "taxii_status_of",
@@ -367,3 +370,47 @@ async def own_webhooks(session: AsyncSession, ctx: AuthContext) -> list[Webhook]
     query = select(Webhook).where(Webhook.org_id == ctx.org_id).order_by(Webhook.created_at)
     async with _reader(ctx) as staff:
         return list((await (staff or session).scalars(query)).all())
+
+
+@dataclass(frozen=True)
+class Person:
+    """One of a firm's people as its administrators see them: never a credential."""
+
+    id: uuid.UUID
+    email: str
+    display_name: str
+    roles: tuple[OperatorRole, ...]
+    is_active: bool
+    #: Invited, and has not yet set a password and second factor.
+    enrolment_pending: bool
+    role_expires_at: dt.datetime | None
+    last_login_at: dt.datetime | None
+
+
+async def people_of(session: AsyncSession, ctx: AuthContext, org_id: uuid.UUID) -> list[Person]:
+    """An organisation's people, for whoever may manage them (``policy.can_manage_people``).
+
+    A member reads its own organisation's whatever ``org_id`` says; the route
+    has decided who may ask.
+    """
+    target = org_id if uses_staff_database(ctx) else ctx.org_id
+    query = (
+        select(Operator)
+        .where(Operator.org_id == target)
+        .order_by(Operator.display_name, Operator.id)
+    )
+    async with _reader(ctx) as staff:
+        rows = (await (staff or session).scalars(query)).all()
+        return [
+            Person(
+                id=row.id,
+                email=row.email,
+                display_name=row.display_name,
+                roles=tuple(row.roles),
+                is_active=row.is_active,
+                enrolment_pending=row.enrolment_token_sha256 is not None,
+                role_expires_at=row.role_expires_at,
+                last_login_at=row.last_login_at,
+            )
+            for row in rows
+        ]

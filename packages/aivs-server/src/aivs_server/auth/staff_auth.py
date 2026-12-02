@@ -31,10 +31,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.oidc import VerifiedIdentity
-from aivs_server.auth.secretbox import SecretBox
+from aivs_server.auth.passwords import generate_totp_secret, hash_password
+from aivs_server.auth.secretbox import SecretBox, SecretPurpose
 from aivs_server.auth.sessions import (
     EstablishedSession,
     authenticate_operator,
@@ -48,12 +51,15 @@ from aivs_server.db.clock import database_now
 from aivs_server.db.engine import get_sessionmaker
 from aivs_server.db.models import Operator
 from aivs_server.services import scim
+from aivs_server.services.operators import enrolment_digest
 from aivs_server.services.sso import SignIn, resolve_member_sign_in
 
 __all__ = [
     "DirectoryPerson",
+    "EnrolmentRejectedError",
     "authentication_session",
     "close_sessions_for_certificate",
+    "complete_enrolment",
     "directory_people_page",
     "directory_person_view",
     "set_directory_person_active",
@@ -220,3 +226,73 @@ async def set_directory_person_active(
             await scim.set_active(session, person, wanted=wanted, now=await database_now(session))
             await session.commit()
         return DirectoryPerson.of(person)
+
+
+class EnrolmentRejectedError(Exception):
+    """The one refusal for an enrolment link: unknown, used, expired, or another firm's."""
+
+
+@dataclass(frozen=True)
+class Enrolment:
+    operator_id: uuid.UUID
+    email: str
+    #: The new second factor's seed, shown to the person once and never again.
+    totp_seed: str
+
+
+async def complete_enrolment(
+    *,
+    token: str,
+    password: str,
+    org_id: uuid.UUID,
+    secret_box: SecretBox,
+) -> Enrolment:
+    """Set an invited person's own password and second factor, and spend their link.
+
+    ``org_id`` is the organisation of the certificate the request came on, as
+    for a sign-in: a link works only from its own firm's certificate, so a
+    link that leaks outside the firm is useless. Every refusal is one
+    ``EnrolmentRejectedError``, so the answer says nothing about which links
+    exist. ``ValueError`` for a password below the minimum, before anything
+    is written.
+    """
+    password_hash = hash_password(password)
+    async with authentication_session() as session:
+        now = await database_now(session)
+        person = await session.scalar(
+            select(Operator)
+            .where(Operator.enrolment_token_sha256 == enrolment_digest(token))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if person is None or not _may_enrol(person, org_id=org_id, now=now):
+            raise EnrolmentRejectedError
+        seed = generate_totp_secret()
+        person.password_hash = password_hash
+        person.totp_secret_encrypted = secret_box.seal(
+            seed, purpose=SecretPurpose.TOTP, subject=person.id
+        )
+        person.totp_enrolled_at = now
+        person.enrolment_token_sha256 = None
+        person.enrolment_expires_at = None
+        await record(
+            session,
+            action=AuditAction.OPERATOR_ENROLLED,
+            actor_type="operator",
+            actor_id=str(person.id),
+            org_id=person.org_id,
+            resource_type="operator",
+            resource_id=str(person.id),
+        )
+        await session.commit()
+        return Enrolment(operator_id=person.id, email=person.email, totp_seed=seed)
+
+
+def _may_enrol(person: Operator, *, org_id: uuid.UUID, now: dt.datetime) -> bool:
+    """An active person of the certificate's own firm, with a link not yet expired."""
+    return (
+        person.is_active
+        and person.org_id == org_id
+        and person.enrolment_expires_at is not None
+        and person.enrolment_expires_at > now
+    )

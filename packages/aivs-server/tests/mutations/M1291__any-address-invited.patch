@@ -1,0 +1,17 @@
+Mutation M1291: an invitation may name any address, so a refusal says whether a peer's is registered
+Re-applies: invite_operator without the firm's mail-domain bound
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_an_invitation_can_name_only_the_firms_own_addresses
+
+diff --git a/packages/aivs-server/src/aivs_server/services/operators.py b/packages/aivs-server/src/aivs_server/services/operators.py
+--- a/packages/aivs-server/src/aivs_server/services/operators.py
++++ b/packages/aivs-server/src/aivs_server/services/operators.py
+@@ -229,7 +229,7 @@ async def invite_operator(
+     # duplicate would say that some other firm's address is registered here.
+     # Held to the firm's own recorded domains (SF-104), the only addresses an
+     # inviter can probe are its own firm's.
+-    if not await address_in_organisation_domains(session, address=email, org_id=organisation.id):
++    if False:
+         msg = "the address must be in one of the firm's recorded mail domains"
+         raise OperatorError(msg)
+     token = secrets.token_urlsafe(32)

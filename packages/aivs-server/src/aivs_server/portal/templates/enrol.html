@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Set up your account &middot; {{ instance_name }}{% endblock %}
+
+{# Like the login page, enrolment has no session and so no navigation. #}
+{% block shell %}
+<div class="login-shell">
+  <div class="login-card">
+    <h1>{{ instance_name }}</h1>
+    <p class="lede">Set up your account with the code you were given.</p>
+
+    {% if error %}
+      <div class="notice notice-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/portal/enrol">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field">
+        <label for="code">Enrolment code</label>
+        <input type="text" id="code" name="code" required autocomplete="off" autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Choose a password (at least {{ min_password_length }} characters)</label>
+        <input type="password" id="password" name="password" required
+               autocomplete="new-password" minlength="{{ min_password_length }}">
+      </div>
+      <div class="field">
+        <label for="password_again">The same password again</label>
+        <input type="password" id="password_again" name="password_again" required
+               autocomplete="new-password" minlength="{{ min_password_length }}">
+      </div>
+      <button type="submit">Set up my account</button>
+    </form>
+
+    <p class="login-foot">
+      The code works once, for 72 hours, and only on your own firm's certificate.
+      Nobody else learns the password you choose here.
+    </p>
+  </div>
+</div>
+{% endblock %}

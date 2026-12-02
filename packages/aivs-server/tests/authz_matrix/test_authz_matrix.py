@@ -325,7 +325,8 @@ async def test_no_portal_route_serves_content_without_a_session(app):
     A browser gets a redirect to the sign-in page rather than a 401, because a
     401 leaves a person with nowhere to go. What must hold either way is that
     nothing renders authenticated content and nothing performs an action. The
-    only page that may return 200 is the sign-in form itself.
+    only pages that may return 200 are the two forms a person uses before they
+    have a session: signing in, and setting up their account (SF-110).
     """
     transport = ASGITransport(app=app, client=("127.0.0.1", 0))
     served: list[str] = []
@@ -347,8 +348,8 @@ async def test_no_portal_route_serves_content_without_a_session(app):
 def anonymous_portal_failure(path: str, method: str, response: Response) -> str | None:
     """Describe how a portal route failed to refuse an anonymous caller, or ``None``."""
     status = response.status_code
-    if path == "/portal/login":
-        return _sign_in_page_failure(method, response)
+    if path in PRE_SESSION_PAGES:
+        return _sign_in_page_failure(path, method, response)
 
     # Everything else: a redirect to sign in, or a refusal. Never 2xx.
     if status < 300:
@@ -359,21 +360,26 @@ def anonymous_portal_failure(path: str, method: str, response: Response) -> str 
     return None
 
 
-def _sign_in_page_failure(method: str, response: Response) -> str | None:
+#: The portal's pages a person reaches before they have a session.
+PRE_SESSION_PAGES: frozenset[str] = frozenset({"/portal/login", "/portal/enrol"})
+
+
+def _sign_in_page_failure(path: str, method: str, response: Response) -> str | None:
     """GET renders the form; POST is refused for want of credentials."""
     status = response.status_code
     is_wrong = (method == "GET" and status != 200) or (method == "POST" and status < 400)
-    return f"{method} /portal/login -> {status}" if is_wrong else None
+    return f"{method} {path} -> {status}" if is_wrong else None
 
 
-async def test_the_sign_in_page_leaks_nothing_about_members(app):
-    """The one anonymous-reachable portal page must be inert.
+@pytest.mark.parametrize("page", sorted(PRE_SESSION_PAGES))
+async def test_the_sign_in_page_leaks_nothing_about_members(app, page):
+    """The anonymous-reachable portal pages must be inert.
 
-    It names the instance, which the caller already reached, and nothing else.
+    They name the instance, which the caller already reached, and nothing else.
     """
     transport = ASGITransport(app=app, client=("127.0.0.1", 0))
     async with AsyncClient(transport=transport, base_url="https://aivs.test") as anonymous:
-        response = await anonymous.get("/portal/login")
+        response = await anonymous.get(page)
 
     assert response.status_code == 200
     body = response.text.lower()

@@ -1,0 +1,17 @@
+Mutation M1290: a member's people request acts on the firm its id names, whoever that is
+Re-applies: the member path trusting the id in the URL
+
+Expect red: packages/aivs-server/tests/unit/test_people.py::test_a_firms_admin_cannot_reach_another_firms_people
+
+diff --git a/packages/aivs-server/src/aivs_server/services/member_staff_writes.py b/packages/aivs-server/src/aivs_server/services/member_staff_writes.py
+--- a/packages/aivs-server/src/aivs_server/services/member_staff_writes.py
++++ b/packages/aivs-server/src/aivs_server/services/member_staff_writes.py
+@@ -565,7 +565,7 @@ def _names_own_firm(ctx: AuthContext, org_id: uuid.UUID) -> bool:
+     an id naming another firm here is that firm's people, so it gets the 404
+     an unknown id gets rather than quietly acting on the caller's own.
+     """
+-    return uses_staff_database(ctx) or org_id == ctx.org_id
++    return True
+ 
+ 
+ async def _flush_new_person(writer: AsyncSession) -> None:

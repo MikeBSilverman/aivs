@@ -258,7 +258,9 @@ caller's org belongs to, at the role shown.
 | Reconnect a quarantined org | N | N | N | N | `isac_membership`, `isac_editor` | N |
 | Offboard an org; set or lift a legal hold | N | N | N | N | `isac_membership` | N |
 | Register / revoke a certificate | N | N | own org | N² | `isac_membership` (any org) | N |
-| Create operators | N | N | N | N | N (the host's `bootstrap_operator` command; and member SSO creates an `analyst` on first sign-in when just-in-time provisioning is on) | N |
+| Invite a member firm's people (`analyst`, `org_admin`, `auditor`); list them | N | N | own org | N | `isac_membership` (any member org) | N |
+| Deactivate a person (ends their sessions) | N | N | own org | N | `isac_membership` (member orgs); `system_admin` (the ISAC's own staff, never the last system admin) | N |
+| Create the ISAC's own staff | N | N | N | N | N (the host's `bootstrap_operator` command only) | N |
 | Record a firm's mail domains, or approve or reject a change Salesforce proposes; map it to a directory group or a Salesforce Account | N | N | N | N | `isac_membership` | N |
 | **Embargoes** |
 | Set an embargo (a release time, at distribution) | N | N | N | N | `isac_editor` | N |
@@ -580,6 +582,7 @@ instead; whoever cannot read the object gets the 404 an absent id gets.
 | document finish | 403 | ✓ | ✓ | 403 | 403 | 403 | 404 | 404 | 404 | 404 |
 | document artifact | ✓ | ✓ | ✓ | 404 | 404 | 404 | ✓ | ✓ | 404 | 404 |
 | sharing code | 403 | 403 | ✓ | 403 | 403 | 403 | 403 | 403 | 403 | 403 |
+| people | 404 | 404 | ✓ | 404 | 404 | 404 | 404 | 404 | ✓ | 404 |
 | proposal file | 403 | 403 | 403 | ✓ | 404 | 404 | ✓ | ✓ | 404 | 404 |
 | proposal read | ✓ | ✓ | ✓ | ✓ | 404 | 404 | ✓ | ✓ | 404 | 404 |
 | proposal decide | ✓ | ✓ | ✓ | 403 | 404 | 404 | 403 | 403 | 404 | 404 |

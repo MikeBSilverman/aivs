@@ -646,6 +646,11 @@ may not be uniform. Order: who may, then the content type, then the body.
 forbidden" from "does not exist" turns an endpoint into an existence oracle over
 the whole namespace. One endpoint getting this wrong undoes the care every
 sibling takes. This applies to submissions, collections, receipts, certificates.
+It applies to an organisation id in a member's URL too: self-quarantine acts on
+the caller's own row whatever id it was sent, and the people routes were first
+written the same way, so a firm's admin naming a peer's id quietly invited into
+its own firm and got a 409 about the address, not the 404 an unknown id gets.
+A route that names another firm's resource refuses; it never substitutes.
 
 **Refusal is surface-specific, and the difference must be proved rather than
 exempted.** The machine surface returns 401; the portal redirects to sign in,

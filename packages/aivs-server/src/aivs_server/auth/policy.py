@@ -63,10 +63,12 @@ __all__ = [
     "can_assign_submission",
     "can_change_embargo",
     "can_confirm_proxy_filing",
+    "can_deactivate_staff",
     "can_draft_by_email",
     "can_hold_evidence_pack",
     "can_manage_org",
     "can_manage_own_webhooks",
+    "can_manage_people",
     "can_offboard_org",
     "can_pause_distribution",
     "can_quarantine_org",
@@ -725,6 +727,34 @@ def can_manage_org(ctx: AuthContext, target_org_id: uuid.UUID) -> bool:
     if is_isac_membership(ctx):
         return True
     return is_org_admin(ctx) and target_org_id == ctx.org_id
+
+
+def can_manage_people(ctx: AuthContext, organisation: Organization) -> bool:
+    """Invite or deactivate a member firm's people (R21, L-P1).
+
+    The firm's own org admin, for its own firm, while it is active; and the
+    ISAC's membership staff, who keep rosters, for any member firm not
+    offboarded. Never the hosting ISAC's own staff: those are created from
+    the host, and deactivated by a system admin (``can_deactivate_staff``).
+    """
+    if organisation.org_type is OrgType.ADMIN or organisation.status is OrgStatus.OFFBOARDED:
+        return False
+    if is_isac_membership(ctx):
+        return True
+    return (
+        is_org_admin(ctx)
+        and ctx.org_id == organisation.id
+        and organisation.status is OrgStatus.ACTIVE
+    )
+
+
+def can_deactivate_staff(ctx: AuthContext) -> bool:
+    """Turn off one of the hosting ISAC's own people: a signed-in system admin.
+
+    Stopping is the safe direction, so it is in the app; creating staff is not
+    (``services.operators``).
+    """
+    return is_system_admin(ctx)
 
 
 def can_register_certificate(ctx: AuthContext, organisation: Organization) -> bool:

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Your second factor &middot; {{ instance_name }}{% endblock %}
+
+{% block shell %}
+<div class="login-shell">
+  <div class="login-card">
+    <h1>{{ instance_name }}</h1>
+    <p class="lede">Your password is set. Add this key to your authenticator app now:
+      it is shown this once and cannot be shown again.</p>
+    <p class="mono">{{ seed }}</p>
+    <p class="muted mono">{{ uri }}</p>
+    <p><a href="/portal/login">Sign in</a></p>
+  </div>
+</div>
+{% endblock %}

@@ -98,6 +98,9 @@ class World:
     #: Pending mail-domain changes for the member, one per route that decides
     #: one (Q44), so no route finds another's decided.
     domain_changes: dict[str, uuid.UUID] = field(default_factory=dict)
+    #: A person at the member firm whom the people routes may turn off: not any
+    #: principal's own, so turning them off ends no session the matrix uses.
+    deactivatable_person_id: uuid.UUID | None = None
 
 
 @dataclass
@@ -425,6 +428,10 @@ async def build_world(f: Factories) -> tuple[World, dict[Principal, Credentials]
     await record_mail_domains(
         f, orgs["isac"], orgs["member"], "matrix-remove.example", "matrix-remove-portal.example"
     )
+    # Where the people routes' invitation is addressed (SF-110).
+    await record_mail_domains(f, orgs["isac"], orgs["member"], "matrix-people.example")
+    person, _seed = await f.make_operator(orgs["member"])
+    world.deactivatable_person_id = person.id
 
     circle = await f.make_circle("matrix-circle")
     # The member contributes to the circle; the peer only reads it.

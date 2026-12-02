@@ -38,11 +38,14 @@ identity provider with a second factor, on the ISAC's public listener, and
 read at most `TLP:AMBER+STRICT`, never anything that was under embargo. For
 that, ISAC membership staff map your firm to its directory group, and record
 your firm's mail domains; a person's first sign-in creates their portal
-account as an analyst, unless the ISAC has turned that off. Without SSO there is,
-today, no way to create a portal account for a member firm's person:
-`bootstrap_operator` creates only the ISAC's own staff, and member operator
-management is planned (threat model R21). Machines, and anything RED,
-always use certificates.
+account as an analyst, unless the ISAC has turned that off. Without SSO, and
+for anyone who needs the certificate path (an auditor, or someone reading
+RED), your firm's org admin, or ISAC membership staff, invites the person
+(`POST /api/v1/orgs/{your-org}/people`, at an address in your recorded mail
+domains). The invitation returns a one-time code; the person opens
+`/portal/enrol` with your firm's certificate, types it, and sets their own
+password and authenticator. The code works once, for 72 hours, and only on
+your firm's certificate. Machines, and anything RED, always use certificates.
 
 ---
 

@@ -402,6 +402,17 @@ class Operator(TimestampMixin, Base):
     role_expires_at: Mapped[dt.datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    #: An invited person's one-time enrolment link, kept only as its SHA-256,
+    #: and when it stops working. The person sets their own password and second
+    #: factor through it (``staff_auth.complete_enrolment``), so whoever invited
+    #: them never holds their credentials. Both null once enrolled, and for
+    #: everyone created any other way.
+    enrolment_token_sha256: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True
+    )
+    enrolment_expires_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     organization: Mapped[Organization] = relationship(back_populates="operators")
 
@@ -424,6 +435,13 @@ class Operator(TimestampMixin, Base):
         CheckConstraint(
             "directory_deactivated_at IS NULL OR (NOT is_active AND federated_issuer IS NOT NULL)",
             name="directory_deactivation_is_off",
+        ),
+        # A pending enrolment has its link and its expiry, and no password yet:
+        # an invited person has no credential until they set one.
+        CheckConstraint(
+            "(enrolment_token_sha256 IS NULL) = (enrolment_expires_at IS NULL) "
+            "AND (enrolment_token_sha256 IS NULL OR password_hash IS NULL)",
+            name="enrolment_pending_has_no_password",
         ),
     )
 

@@ -256,6 +256,15 @@ access — a stolen cookie replayed from outside that org's network path fails.
 Only the SHA-256 of the session token is stored, so a database disclosure does
 not hand an attacker live sessions.
 
+A person gets those credentials one of three ways: the host's
+`bootstrap_operator` (the ISAC's own staff, and only that way); a first sign-in
+through member SSO (an analyst, §4.1 of `identity-federation.md`); or an
+invitation from their firm's org admin or ISAC membership staff, after which
+they set their own password and TOTP at `/portal/enrol` with a one-time code,
+on their firm's certificate (`api/people.py`, `staff_auth.complete_enrolment`,
+SF-110). Enrolment runs before any session exists, so it lives with sign-in in
+`auth/staff_auth.py`, on the staff login.
+
 From step 3 onward the path is identical to the machine path: the same
 `AuthContext`, the same `auth.policy` predicates, the same audit writer. The
 context records `auth_method` and, for humans, `operator_id` and

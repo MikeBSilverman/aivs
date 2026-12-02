@@ -1,0 +1,17 @@
+Mutation M1277: an Account returned without its domain field reads as listing no domains
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_an_account_returned_without_its_field_is_left_out
+
+diff --git a/packages/aivs-server/src/aivs_server/services/salesforce.py b/packages/aivs-server/src/aivs_server/services/salesforce.py
+--- a/packages/aivs-server/src/aivs_server/services/salesforce.py
++++ b/packages/aivs-server/src/aivs_server/services/salesforce.py
+@@ -144,8 +144,6 @@ def _domains_of(record: Mapping[str, Any], domain_field: str) -> frozenset[str]
+     as "no domains" would propose removing every linked firm's domains.
+     """
+     by_name = {str(key).lower(): value for key, value in record.items()}
+-    if domain_field.lower() not in by_name:
+-        return None
+     return parse_domain_field(by_name[domain_field.lower()])
+ 
+ 

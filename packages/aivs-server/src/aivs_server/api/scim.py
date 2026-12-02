@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
@@ -36,7 +37,13 @@ from aivs_server.auth.staff_auth import (
     set_directory_person_active,
 )
 from aivs_server.config import Settings
-from aivs_server.services.scim import ScimRefusedError, requested_active, token_matches
+from aivs_server.services.scim import (
+    ScimInvalidError,
+    ScimRefusedError,
+    active_from_patch,
+    active_from_resource,
+    token_matches,
+)
 
 __all__ = ["ScimError", "router", "scim_error_handler", "scim_error_response"]
 
@@ -44,7 +51,6 @@ SCIM_MEDIA_TYPE: Final[str] = "application/scim+json"
 _USER_SCHEMA: Final[str] = "urn:ietf:params:scim:schemas:core:2.0:User"
 _LIST_SCHEMA: Final[str] = "urn:ietf:params:scim:api:messages:2.0:ListResponse"
 _ERROR_SCHEMA: Final[str] = "urn:ietf:params:scim:api:messages:2.0:Error"
-_PATCH_SCHEMA: Final[str] = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
 #: The one filter served: what both directories send to find a person.
 _USER_NAME_FILTER: Final[re.Pattern[str]] = re.compile(
     r'^\s*userName\s+eq\s+"([^"]{1,320})"\s*$', re.I
@@ -165,7 +171,8 @@ def _found(person: DirectoryPerson | None) -> DirectoryPerson:
 async def list_users(
     issuer: DirectoryDep,
     filter_text: Annotated[str | None, Query(alias="filter", max_length=400)] = None,
-    start_index: Annotated[int, Query(alias="startIndex", ge=1)] = 1,
+    # Bounded so the offset fits Postgres's; nobody pages two billion people.
+    start_index: Annotated[int, Query(alias="startIndex", ge=1, le=2**31)] = 1,
     count: Annotated[int, Query(ge=0)] = _MAX_PAGE,
 ) -> JSONResponse:
     """Find people the member issuer linked; with no match, an empty list."""
@@ -203,22 +210,14 @@ async def create_user(_issuer: DirectoryDep) -> JSONResponse:
 @router.patch("/Users/{person_id}")
 async def patch_user(issuer: DirectoryDep, person_id: str, request: Request) -> JSONResponse:
     """Honour ``active``; ignore every other attribute."""
-    body = await _json_body(request)
-    if _PATCH_SCHEMA not in body.get("schemas", []) or not isinstance(body.get("Operations"), list):
-        raise ScimError(status.HTTP_400_BAD_REQUEST, "A PatchOp is required", "invalidSyntax")
-    wanted = _active_requested(body["Operations"])
+    wanted = _parsed(active_from_patch, await _json_body(request))
     return _scim(_user(await _set_active(issuer, person_id, wanted)))
 
 
 @router.put("/Users/{person_id}")
 async def put_user(issuer: DirectoryDep, person_id: str, request: Request) -> JSONResponse:
     """Okta deactivates with a whole resource; only its ``active`` is read."""
-    body = await _json_body(request)
-    wanted = (
-        _active_requested([{"op": "replace", "path": "active", "value": body["active"]}])
-        if "active" in body
-        else None
-    )
+    wanted = _parsed(active_from_resource, await _json_body(request))
     return _scim(_user(await _set_active(issuer, person_id, wanted)))
 
 
@@ -229,21 +228,18 @@ async def delete_user(issuer: DirectoryDep, person_id: str) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-async def _json_body(request: Request) -> dict[str, Any]:
+async def _json_body(request: Request) -> object:
     try:
-        body = await request.json()
+        return await request.json()
     except ValueError as exc:
         raise ScimError(status.HTTP_400_BAD_REQUEST, "Not JSON", "invalidSyntax") from exc
-    if not isinstance(body, dict):
-        raise ScimError(status.HTTP_400_BAD_REQUEST, "Not a SCIM resource", "invalidSyntax")
-    return body
 
 
-def _active_requested(operations: list[Any]) -> bool | None:
+def _parsed(parse: Callable[[object], bool | None], body: object) -> bool | None:
     try:
-        return requested_active(operations)
-    except ScimRefusedError as exc:
-        raise ScimError(status.HTTP_400_BAD_REQUEST, str(exc), "invalidValue") from exc
+        return parse(body)
+    except ScimInvalidError as exc:
+        raise ScimError(status.HTTP_400_BAD_REQUEST, str(exc), "invalidSyntax") from exc
 
 
 async def _set_active(issuer: str, person_id: str, wanted: bool | None) -> DirectoryPerson:

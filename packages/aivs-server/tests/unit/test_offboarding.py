@@ -144,8 +144,12 @@ async def holdings(
     # Its mail domain, recorded by membership staff (Q41), and one Salesforce
     # proposes (Q44).
     await record_mail_domain(member.org, "meridian.example")
+    member.org.salesforce_account_id = "001A000001MeridiAN"
+    await session.commit()
     await record_domain_plan(
-        session, claimed={member.org.id: frozenset({"meridian.example", "new.example"})}, now=now
+        session,
+        claimed_by_account={"001A000001MeridiAN": frozenset({"meridian.example", "new.example"})},
+        now=now,
     )
     await session.commit()
     return world

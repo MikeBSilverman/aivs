@@ -27,7 +27,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aivs_schemas.enums import MailDomainChangeKind, MailDomainChangeStatus, OrgStatus
@@ -39,6 +39,7 @@ from aivs_server.services.org_status import load_org_for_update
 
 __all__ = [
     "DomainChange",
+    "DomainChangeNotFoundError",
     "DomainPlan",
     "MailDomainChangeError",
     "approve_domain_change",
@@ -51,6 +52,9 @@ __all__ = [
     "withdraw_open_changes",
 ]
 
+#: An offboarded organisation is read for nothing: its domains were freed for
+#: other members, and proposing them back would hold them for a firm that is gone.
+_READ_FOR = Organization.status != OrgStatus.OFFBOARDED
 _ADD = MailDomainChangeKind.ADD
 _REMOVE = MailDomainChangeKind.REMOVE
 _PENDING = MailDomainChangeStatus.PENDING
@@ -60,6 +64,11 @@ _REJECTED = MailDomainChangeStatus.REJECTED
 
 class MailDomainChangeError(ValueError):
     """A change that cannot be decided, or a link that cannot be set, as asked."""
+
+
+class DomainChangeNotFoundError(LookupError):
+    """No change has that id. Its own type, so a route's 404 cannot be a
+    ``KeyError`` from somewhere inside the writer it calls."""
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -93,11 +102,19 @@ def plan_domain_changes(
     *,
     recorded: Mapping[uuid.UUID, frozenset[str]],
     claimed: Mapping[uuid.UUID, frozenset[str]],
+    claimed_elsewhere: frozenset[str],
 ) -> DomainPlan:
     """Compare what AIVS records with what the source claims, for the organisations
-    the source answered for (the keys of ``claimed``)."""
+    the source answered for (the keys of ``claimed``).
+
+    ``claimed_elsewhere`` is every domain an organisation *not* answered this
+    run still has an open addition for. A domain is contested if two answered
+    organisations claim it or one does and another's claim is still open: a
+    conflict must not turn approvable because one claimant's Account went
+    unread for an hour.
+    """
     claimants = Counter(domain for domains in claimed.values() for domain in domains)
-    contested = {domain for domain, count in claimants.items() if count > 1}
+    contested = {domain for domain, count in claimants.items() if count > 1} | claimed_elsewhere
     additions = {
         DomainChange(org_id, domain, _ADD)
         for org_id, domains in claimed.items()
@@ -119,20 +136,19 @@ def plan_domain_changes(
 # ---------------------------------------------------------------------------
 # Reading
 # ---------------------------------------------------------------------------
-async def linked_accounts(session: AsyncSession) -> dict[str, uuid.UUID]:
-    """Every Account the sync reads, to the organisation it is read for.
+async def linked_accounts(session: AsyncSession) -> list[str]:
+    """Every Account the sync reads, as staff typed it.
 
-    An offboarded organisation is read for nothing: its domains were freed for
-    other members, and proposing them back would hold them for a firm that is
-    gone.
+    Which organisation each is read for is decided again when the answer is
+    recorded (``record_domain_plan``), not here: a link can change while the
+    sync is out on the network.
     """
-    rows = await session.execute(
-        select(Organization.salesforce_account_id, Organization.id).where(
-            Organization.salesforce_account_id.is_not(None),
-            Organization.status != OrgStatus.OFFBOARDED,
-        )
+    rows = await session.scalars(
+        select(Organization.salesforce_account_id)
+        .where(Organization.salesforce_account_id.is_not(None), _READ_FOR)
+        .order_by(Organization.salesforce_account_id)
     )
-    return {account: org_id for account, org_id in rows.tuples() if account is not None}
+    return [account for account in rows.all() if account is not None]
 
 
 async def open_domain_changes(session: AsyncSession) -> list[MailDomainChange]:
@@ -163,26 +179,92 @@ async def _recorded_domains(
 async def record_domain_plan(
     session: AsyncSession,
     *,
-    claimed: Mapping[uuid.UUID, frozenset[str]],
+    claimed_by_account: Mapping[str, frozenset[str]],
     now: dt.datetime,
 ) -> DomainPlan:
     """Bring the open changes of the answered organisations into line with what the
-    source claims. Does not commit.
+    source claims for their Accounts. Does not commit.
 
-    The open rows are locked before the recorded domains are read, so a change
-    staff approve meanwhile is either seen as recorded here or waited for; the
-    sync never reopens a change a person has just closed.
+    Each Account is resolved to its organisation here, under the
+    organisation's row lock, so a relink, unlink or offboarding while the sync
+    was reading Salesforce drops that Account's answer rather than filing it
+    under a link that no longer exists. The open rows are locked before the
+    recorded domains are read, so a change staff approve meanwhile is either
+    seen as recorded here or waited for; the sync never reopens a change a
+    person has just closed. Locks are taken organisation first, then changes,
+    as every other writer of these rows takes them.
     """
+    claimed = await _claims_by_current_link(session, claimed_by_account)
     answered = frozenset(claimed)
     open_rows = await _lock_open_changes(session, answered)
-    plan = plan_domain_changes(recorded=await _recorded_domains(session, answered), claimed=claimed)
+    plan = plan_domain_changes(
+        recorded=await _recorded_domains(session, answered),
+        claimed=claimed,
+        claimed_elsewhere=await _open_additions_outside(session, answered),
+    )
     for row in open_rows.values():
         await _settle_open_change(session, row, plan.wanted_status(_key(row)), now)
     for change in sorted(plan.proposals.difference(open_rows)):
         await _open_change(session, change, _PENDING, now)
     for change in sorted(plan.conflicts.difference(open_rows)):
         await _open_change(session, change, _CONFLICT, now)
+    await _contest_elsewhere(session, plan, answered)
     return plan
+
+
+async def _claims_by_current_link(
+    session: AsyncSession, claimed_by_account: Mapping[str, frozenset[str]]
+) -> dict[uuid.UUID, frozenset[str]]:
+    by_account = {account.upper(): domains for account, domains in claimed_by_account.items()}
+    linked = await session.execute(
+        select(Organization.id, Organization.salesforce_account_id)
+        .where(func.upper(Organization.salesforce_account_id).in_(by_account), _READ_FOR)
+        .order_by(Organization.id)
+        .with_for_update(of=Organization)
+    )
+    return {
+        org_id: by_account[account.upper()]
+        for org_id, account in linked.tuples()
+        if account is not None
+    }
+
+
+async def _open_additions_outside(
+    session: AsyncSession, answered: frozenset[uuid.UUID]
+) -> frozenset[str]:
+    rows = await session.scalars(
+        select(MailDomainChange.domain).where(
+            MailDomainChange.kind == _ADD,
+            MailDomainChange.status.in_((_PENDING, _CONFLICT)),
+            MailDomainChange.org_id.not_in(answered),
+        )
+    )
+    return frozenset(rows.all())
+
+
+async def _contest_elsewhere(
+    session: AsyncSession, plan: DomainPlan, answered: frozenset[uuid.UUID]
+) -> None:
+    """A pending addition another organisation still holds, for a domain this run
+    found contested, becomes a conflict too: neither claimant is approvable."""
+    contested = frozenset(change.domain for change in plan.conflicts)
+    if not contested:
+        return
+    rows = await session.scalars(
+        select(MailDomainChange)
+        .where(
+            MailDomainChange.kind == _ADD,
+            MailDomainChange.status == _PENDING,
+            MailDomainChange.domain.in_(contested),
+            MailDomainChange.org_id.not_in(answered),
+        )
+        .order_by(MailDomainChange.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    for row in rows.all():
+        row.status = _CONFLICT
+        await _audit_proposal(session, row)
 
 
 async def _lock_open_changes(
@@ -249,13 +331,15 @@ async def _audit_proposal(session: AsyncSession, row: MailDomainChange) -> None:
         if row.status is _CONFLICT
         else AuditAction.MAIL_DOMAIN_CHANGE_PROPOSED
     )
+    # Under no organisation, with the member named in the details: filed under
+    # the member, a member's own auditor would read that a domain it claims is
+    # also claimed by another firm (T22, B-C4). Proposals are the ISAC's.
     await record(
         session,
         action=action,
-        org_id=row.org_id,
         resource_type="mail_domain_change",
         resource_id=str(row.id),
-        details={"domain": row.domain, "kind": row.kind.value},
+        details={"org_id": str(row.org_id), "domain": row.domain, "kind": row.kind.value},
     )
 
 
@@ -270,10 +354,17 @@ async def approve_domain_change(
     ``MailDomainError`` from that writer (another firm holds the domain, the
     firm was offboarded) propagates, and nothing is recorded.
     """
+    # The organisation first, then the change: the order the sync, relinking and
+    # offboarding lock in, so two of them cannot deadlock on the pair.
+    org_id = await session.scalar(
+        select(MailDomainChange.org_id).where(MailDomainChange.id == change_id)
+    )
+    if org_id is None:
+        raise DomainChangeNotFoundError(str(change_id))
+    organisation = await load_org_for_update(session, org_id)
     change = await _lock_pending(session, change_id)
-    organisation = await load_org_for_update(session, change.org_id)
-    if organisation is None:  # pragma: no cover - the foreign key forbids it
-        raise MailDomainChangeError(str(change_id))
+    if organisation is None or change.org_id != organisation.id:  # pragma: no cover - FK
+        raise DomainChangeNotFoundError(str(change_id))
     if change.kind is _ADD:
         await add_mail_domain(
             session, ctx, organisation=organisation, domain=change.domain, now=now
@@ -302,7 +393,7 @@ async def _lock_pending(session: AsyncSession, change_id: uuid.UUID) -> MailDoma
         MailDomainChange, change_id, with_for_update=True, populate_existing=True
     )
     if change is None:
-        raise LookupError(str(change_id))
+        raise DomainChangeNotFoundError(str(change_id))
     if change.status is not _PENDING:
         reason = f"this change is {change.status.value}, not pending"
         raise MailDomainChangeError(reason)
@@ -362,7 +453,7 @@ async def set_salesforce_account(
     previous = organisation.salesforce_account_id
     organisation.salesforce_account_id = account_id
     await session.flush()
-    if previous != account_id:
+    if _folded(previous) != _folded(account_id):
         await withdraw_open_changes(session, organisation.id, now=now)
     await record(
         session,
@@ -372,6 +463,10 @@ async def set_salesforce_account(
         resource_id=organisation.slug,
         details={"salesforce_account_id": account_id, "previous": previous},
     )
+
+
+def _folded(account_id: str | None) -> str | None:
+    return account_id.upper() if account_id is not None else None
 
 
 async def withdraw_open_changes(

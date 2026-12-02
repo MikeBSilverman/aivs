@@ -42,6 +42,17 @@ def test_the_probes_answer_404_on_the_member_listener(stack, path):
     assert response.status_code == 404
 
 
+@pytest.mark.requirement("SF-108")
+def test_scim_is_not_served_on_the_member_listener(stack):
+    """The public listener's door alone: a member certificate here reaches nginx's 404,
+    not the application's 401."""
+    with stack.client(stack.member) as client:
+        response = client.get("/scim/v2/Users", headers={"authorization": "Bearer x"})
+
+    assert response.status_code == 404
+    assert "scim" not in response.headers.get("content-type", "")
+
+
 def test_the_member_listener_still_serves_the_api_to_the_same_client(stack):
     with stack.client(stack.member) as client:
         assert client.get("/api/v1/whoami").status_code == 200

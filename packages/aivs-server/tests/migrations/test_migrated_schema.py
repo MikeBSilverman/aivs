@@ -442,6 +442,58 @@ def test_a_session_has_exactly_one_binding_in_the_migrated_schema(
         assert term in definition, definition
 
 
+@pytest.mark.requirement("SF-108")
+@pytest.mark.parametrize(
+    ("table", "constraint", "terms"),
+    [
+        (
+            "operators",
+            "ck_operators_directory_deactivation_is_off",
+            ("directory_deactivated_at IS NULL", "NOT is_active", "federated_issuer IS NOT NULL"),
+        ),
+        (
+            "mail_domain_changes",
+            "ck_mail_domain_changes_open_matches_status",
+            ("closed_at IS NULL", "closed_at IS NOT NULL", "'rejected'"),
+        ),
+        (
+            "mail_domain_changes",
+            "ck_mail_domain_changes_only_additions_conflict",
+            ("'conflict'", "'add'"),
+        ),
+    ],
+)
+def test_the_directory_and_salesforce_checks_exist_in_the_migrated_schema(
+    migrated_url: str, table: str, constraint: str, terms: tuple[str, ...]
+):
+    """Q44 and Q46's checks, read from a migrated schema (CLAUDE.md section 7):
+    alembic check compares neither check constraints nor an index's predicate."""
+    definitions = _scalars(
+        migrated_url,
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE conrelid = CAST(:table AS regclass) AND conname = :name",
+        table=table,
+        name=constraint,
+    )
+    assert len(definitions) == 1, constraint
+    definition = definitions.pop()
+    for term in terms:
+        assert term in definition, definition
+
+
+def test_one_open_change_per_domain_is_an_index_on_open_rows_in_the_migrated_schema(
+    migrated_url: str,
+):
+    definitions = _scalars(
+        migrated_url,
+        "SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_mail_domain_changes_one_open'",
+    )
+    assert len(definitions) == 1
+    definition = definitions.pop()
+    assert "UNIQUE" in definition
+    assert "WHERE (closed_at IS NULL)" in definition, definition
+
+
 def _declared_enum_labels() -> dict[str, set[str]]:
     """Every native enum type the models declare, with the labels it stores."""
     return {

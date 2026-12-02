@@ -1,0 +1,17 @@
+Mutation M1282: the digest of an empty token is accepted as the SCIM digest
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_a_digest_that_cannot_be_meant_stops_the_instance[empty-token]
+
+diff --git a/packages/aivs-server/src/aivs_server/config.py b/packages/aivs-server/src/aivs_server/config.py
+--- a/packages/aivs-server/src/aivs_server/config.py
++++ b/packages/aivs-server/src/aivs_server/config.py
+@@ -1095,7 +1095,7 @@ class Settings(BaseSettings):
+             violations.append("scim_token_sha256_previous (set only beside a current digest)")
+         if previous is not None and previous == current:
+             violations.append("scim_token_sha256_previous (equal to the current digest)")
+-        if _EMPTY_TOKEN_SHA256 in {current, previous}:
++        if False:
+             # The digest of no token at all: "Authorization: Bearer " would open it.
+             violations.append("scim_token_sha256 (the digest of an empty token)")
+         return violations

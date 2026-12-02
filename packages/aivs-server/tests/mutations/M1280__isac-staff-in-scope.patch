@@ -1,0 +1,16 @@
+Mutation M1280: SCIM reaches a person in the hosting ISAC's organisation
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_directory_sees_nobody_the_member_issuer_did_not_link
+
+diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
+--- a/packages/aivs-server/src/aivs_server/services/scim.py
++++ b/packages/aivs-server/src/aivs_server/services/scim.py
+@@ -177,7 +177,6 @@ def _people_of(issuer: str) -> Select[tuple[Operator]]:
+         .where(
+             Operator.federated_issuer == issuer,
+             Organization.status != OrgStatus.OFFBOARDED,
+-            Organization.org_type != OrgType.ADMIN,
+         )
+     )
+ 

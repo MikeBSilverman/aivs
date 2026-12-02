@@ -6,8 +6,8 @@ Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_directory_tur
 diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
 --- a/packages/aivs-server/src/aivs_server/services/scim.py
 +++ b/packages/aivs-server/src/aivs_server/services/scim.py
-@@ -173,9 +173,6 @@ async def reactivate_person(session: AsyncSession, person: Operator, *, now: dt.
-     del now
+@@ -241,9 +241,6 @@ async def reactivate_person(session: AsyncSession, person: Operator) -> None:
+     """Turn back on a person the directory turned off; refuse anyone else."""
      if person.is_active:
          return
 -    if person.directory_deactivated_at is None:

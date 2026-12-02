@@ -28,28 +28,36 @@ import hashlib
 import hmac
 import uuid
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aivs_schemas.enums import OrgStatus
+from aivs_schemas.enums import OrgStatus, OrgType
 from aivs_server.audit.log import AuditAction, record
 from aivs_server.db.models import Operator, Organization, PortalSession
 
 __all__ = [
+    "PATCH_OP_SCHEMA",
+    "ScimInvalidError",
     "ScimRefusedError",
+    "active_from_patch",
+    "active_from_resource",
     "deactivate_person",
     "directory_people",
     "directory_person",
     "reactivate_person",
-    "requested_active",
+    "set_active",
     "token_matches",
 ]
 
 
+class ScimInvalidError(ValueError):
+    """A request that is not a well-formed SCIM request (400); the message says why."""
+
+
 class ScimRefusedError(ValueError):
-    """A request the endpoint will not carry out; the message says why."""
+    """A well-formed request the endpoint will not carry out (403); the message says why."""
 
 
 # ---------------------------------------------------------------------------
@@ -70,26 +78,76 @@ def token_matches(presented: str, digests: Iterable[str | None]) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Reading the request
+# Reading the request: parsed once, here, so a route never holds raw JSON
 # ---------------------------------------------------------------------------
-def requested_active(operations: Iterable[Mapping[str, Any]]) -> bool | None:
-    """The ``active`` value a SCIM PatchOp sets, or ``None`` if it sets none.
+#: RFC 7644 §3.5.2: a PatchOp names this schema.
+PATCH_OP_SCHEMA: Final[str] = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
+#: A path may be qualified by the core User schema's URN (RFC 7644 §3.10).
+_USER_URN_PREFIX: Final[str] = "urn:ietf:params:scim:schemas:core:2.0:user:"
+
+
+def active_from_patch(body: object) -> bool | None:
+    """The ``active`` a PatchOp sets, or ``None`` if it sets none.
 
     Entra ID sends ``{"op": "Replace", "path": "active", "value": "False"}``;
-    Okta sends ``{"op": "replace", "value": {"active": false}}``. Every other
-    attribute is ignored: the directory may change nothing else here.
+    Okta sends ``{"op": "replace", "value": {"active": false}}``. Attribute
+    names are matched without case and with or without the User URN, as RFC
+    7643 §2.1 requires: a deactivation spelt ``Active`` that matched nothing
+    would answer 200 and leave the person on. Every other attribute is
+    ignored: the directory may change nothing else here.
     """
+    if not isinstance(body, Mapping):
+        reason = "not a SCIM resource"
+        raise ScimInvalidError(reason)
+    schemas, operations = body.get("schemas"), body.get("Operations")
+    if not isinstance(schemas, list) or PATCH_OP_SCHEMA not in schemas:
+        reason = "a PatchOp is required"
+        raise ScimInvalidError(reason)
+    if not isinstance(operations, list):
+        reason = "a PatchOp carries a list of Operations"
+        raise ScimInvalidError(reason)
     wanted: bool | None = None
     for operation in operations:
-        if str(operation.get("op", "")).lower() not in {"replace", "add"}:
-            continue
-        path = str(operation.get("path", "")).lower()
-        value = operation.get("value")
-        if path == "active":
-            wanted = _as_bool(value)
-        elif not path and isinstance(value, Mapping) and "active" in value:
-            wanted = _as_bool(value["active"])
+        found = _active_in_operation(operation)
+        if found is not None:
+            wanted = found
     return wanted
+
+
+def active_from_resource(body: object) -> bool | None:
+    """The ``active`` a whole User resource (a PUT) states, or ``None``."""
+    if not isinstance(body, Mapping):
+        reason = "not a SCIM resource"
+        raise ScimInvalidError(reason)
+    return _active_in_attributes(body)
+
+
+def _active_in_operation(operation: object) -> bool | None:
+    if not isinstance(operation, Mapping):
+        reason = "each operation is an object"
+        raise ScimInvalidError(reason)
+    if str(operation.get("op", "")).lower() not in {"replace", "add"}:
+        return None
+    path = operation.get("path")
+    value = operation.get("value")
+    if path is None:
+        if not isinstance(value, Mapping):
+            reason = "an operation without a path carries an object value"
+            raise ScimInvalidError(reason)
+        return _active_in_attributes(value)
+    if not isinstance(path, str):
+        reason = "a path is a string"
+        raise ScimInvalidError(reason)
+    return _as_bool(value) if _attribute_name(path) == "active" else None
+
+
+def _active_in_attributes(attributes: Mapping[Any, Any]) -> bool | None:
+    named = {_attribute_name(str(key)): value for key, value in attributes.items()}
+    return _as_bool(named["active"]) if "active" in named else None
+
+
+def _attribute_name(name: str) -> str:
+    return name.lower().removeprefix(_USER_URN_PREFIX)
 
 
 def _as_bool(value: object) -> bool:
@@ -98,19 +156,28 @@ def _as_bool(value: object) -> bool:
     if isinstance(value, str) and value.lower() in {"true", "false"}:
         return value.lower() == "true"
     reason = "active must be true or false"
-    raise ScimRefusedError(reason)
+    raise ScimInvalidError(reason)
 
 
 # ---------------------------------------------------------------------------
 # Who the directory may see
 # ---------------------------------------------------------------------------
 def _people_of(issuer: str) -> Select[tuple[Operator]]:
+    """Everyone the member issuer linked, in a member firm that is not offboarded.
+
+    Linked is the test, whatever else the person holds: someone who also
+    signs in with a certificate and password, and was linked at a first SSO
+    sign-in, is in scope, because leaving the directory means leaving the
+    firm. ISAC staff are excluded twice: SSO never links them, and the
+    hosting ISAC's organisation is refused here.
+    """
     return (
         select(Operator)
         .join(Organization, Organization.id == Operator.org_id)
         .where(
             Operator.federated_issuer == issuer,
             Organization.status != OrgStatus.OFFBOARDED,
+            Organization.org_type != OrgType.ADMIN,
         )
     )
 
@@ -154,23 +221,24 @@ async def deactivate_person(session: AsyncSession, person: Operator, *, now: dt.
         return
     person.is_active = False
     person.directory_deactivated_at = now
+    ended = await _end_sessions(session, person.id, now=now)
+    await _audit(
+        session, AuditAction.OPERATOR_DIRECTORY_DEACTIVATED, person, {"sessions_ended": ended}
+    )
+
+
+async def _end_sessions(session: AsyncSession, operator_id: uuid.UUID, *, now: dt.datetime) -> int:
     ended = await session.scalars(
         update(PortalSession)
-        .where(PortalSession.operator_id == person.id, PortalSession.revoked_at.is_(None))
+        .where(PortalSession.operator_id == operator_id, PortalSession.revoked_at.is_(None))
         .values(revoked_at=now)
         .returning(PortalSession.id)
     )
-    await _audit(
-        session,
-        AuditAction.OPERATOR_DIRECTORY_DEACTIVATED,
-        person,
-        {"sessions_ended": len(ended.all())},
-    )
+    return len(ended.all())
 
 
-async def reactivate_person(session: AsyncSession, person: Operator, *, now: dt.datetime) -> None:
+async def reactivate_person(session: AsyncSession, person: Operator) -> None:
     """Turn back on a person the directory turned off; refuse anyone else."""
-    del now
     if person.is_active:
         return
     if person.directory_deactivated_at is None:
@@ -179,6 +247,16 @@ async def reactivate_person(session: AsyncSession, person: Operator, *, now: dt.
     person.is_active = True
     person.directory_deactivated_at = None
     await _audit(session, AuditAction.OPERATOR_DIRECTORY_REACTIVATED, person, {})
+
+
+async def set_active(
+    session: AsyncSession, person: Operator, *, wanted: bool, now: dt.datetime
+) -> None:
+    """Turn the person on or off as the directory asks."""
+    if wanted:
+        await reactivate_person(session, person)
+    else:
+        await deactivate_person(session, person, now=now)
 
 
 async def _audit(

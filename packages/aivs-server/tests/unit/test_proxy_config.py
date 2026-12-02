@@ -131,7 +131,12 @@ _NOT_PUBLIC_PATHS = [
 
 
 def _public_server_block(repo_root: Path) -> str:
-    """The ``server { ... }`` that listens on 8444, by brace matching.
+    """The ``server { ... }`` that listens on 8444."""
+    return _server_block(repo_root, "listen       8444 ssl;")
+
+
+def _server_block(repo_root: Path, listen_line: str) -> str:
+    """The ``server { ... }`` holding ``listen_line``, by brace matching.
 
     Braces in comments and quoted strings are not structure to nginx -- the
     member-portal regex is quoted precisely because it contains ``{36}`` -- so
@@ -139,7 +144,7 @@ def _public_server_block(repo_root: Path) -> str:
     """
     conf = (repo_root / "deploy/nginx/nginx.conf").read_text(encoding="utf-8")
     structure = re.sub(r'#[^\n]*|"[^"]*"', lambda m: " " * len(m.group()), conf)
-    listen = structure.index("listen       8444 ssl;")
+    listen = structure.index(listen_line)
     start = structure.rindex("server {", 0, listen)
     depth = 0
     for index in range(start, len(structure)):
@@ -226,3 +231,11 @@ def test_spooled_bodies_cannot_fill_the_proxys_scratch_space(repo_root: Path):
     assert "aivs_bodies_members" not in _public_server_block(repo_root), (
         "the public listener must not draw on the members' share"
     )
+
+
+@pytest.mark.requirement("SF-108")
+def test_the_certificate_listener_answers_scim_itself_and_never_proxies_it(repo_root: Path):
+    """SCIM is the public listener's door; on 8443 the catch-all would otherwise
+    proxy it, so any member certificate could try tokens under another limit."""
+    block = _server_block(repo_root, "listen       8443 ssl;")
+    assert "location ^~ /scim/ { return 404; }" in block

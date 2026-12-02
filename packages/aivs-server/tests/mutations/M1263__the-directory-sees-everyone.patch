@@ -6,11 +6,11 @@ Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_directory_see
 diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
 --- a/packages/aivs-server/src/aivs_server/services/scim.py
 +++ b/packages/aivs-server/src/aivs_server/services/scim.py
-@@ -109,7 +109,6 @@ def _people_of(issuer: str) -> Select[tuple[Operator]]:
+@@ -175,7 +175,6 @@ def _people_of(issuer: str) -> Select[tuple[Operator]]:
          select(Operator)
          .join(Organization, Organization.id == Operator.org_id)
          .where(
 -            Operator.federated_issuer == issuer,
              Organization.status != OrgStatus.OFFBOARDED,
+             Organization.org_type != OrgType.ADMIN,
          )
-     )

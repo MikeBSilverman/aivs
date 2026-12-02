@@ -485,7 +485,7 @@ async def test_staff_link_an_account_and_decide_changes_from_the_organisations_p
 
     await record_domain_plan(
         session,
-        claimed={bank.id: frozenset({"bank.example", "wrong.example"})},
+        claimed_by_account={"001A000001AbCdEFGH": frozenset({"bank.example", "wrong.example"})},
         now=dt.datetime.now(dt.UTC),
     )
     await session.commit()

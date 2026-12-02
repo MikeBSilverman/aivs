@@ -1,0 +1,16 @@
+Mutation M1276: a proposal is audited under the member, where its own auditor reads it
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_proposal_is_recorded_under_no_firm_so_its_auditor_cannot_read_it
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -337,6 +337,7 @@ async def _audit_proposal(session: AsyncSession, row: MailDomainChange) -> None:
+     await record(
+         session,
+         action=action,
++        org_id=row.org_id,
+         resource_type="mail_domain_change",
+         resource_id=str(row.id),
+         details={"org_id": str(row.org_id), "domain": row.domain, "kind": row.kind.value},

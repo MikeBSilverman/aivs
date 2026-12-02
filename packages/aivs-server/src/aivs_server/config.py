@@ -25,6 +25,7 @@ from __future__ import annotations
 import base64
 import binascii
 import enum
+import hashlib
 import ipaddress
 import os
 import sys
@@ -182,6 +183,10 @@ def _refuse_placeholder(value: SecretStr) -> SecretStr:
         )
         raise ValueError(msg)
     return value
+
+
+#: SHA-256 of the empty string, which no SCIM digest may be.
+_EMPTY_TOKEN_SHA256: Final[str] = hashlib.sha256(b"").hexdigest()
 
 
 class Settings(BaseSettings):
@@ -847,6 +852,7 @@ class Settings(BaseSettings):
             *self._secret_reuse_violations(),
             *self._database_login_violations(),
             *self._sso_violations(),
+            *self._scim_violations(),
             *self._smtp_violations(),
             *self._email_intake_violations(),
             *self._salesforce_violations(),
@@ -1079,6 +1085,19 @@ class Settings(BaseSettings):
         redirect = self.oidc_member_redirect_uri or ""
         if not redirect.startswith("https://"):
             violations.append("oidc_member_redirect_uri (an issuer needs an https callback)")
+        return violations
+
+    def _scim_violations(self) -> list[str]:
+        """Digests that cannot be what the operator meant (runbook §9.12)."""
+        current, previous = self.scim_token_sha256, self.scim_token_sha256_previous
+        violations = []
+        if previous is not None and current is None:
+            violations.append("scim_token_sha256_previous (set only beside a current digest)")
+        if previous is not None and previous == current:
+            violations.append("scim_token_sha256_previous (equal to the current digest)")
+        if _EMPTY_TOKEN_SHA256 in {current, previous}:
+            # The digest of no token at all: "Authorization: Bearer " would open it.
+            violations.append("scim_token_sha256 (the digest of an empty token)")
         return violations
 
     @property

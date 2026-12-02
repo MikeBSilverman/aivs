@@ -1,0 +1,18 @@
+Mutation M1281: an operation that is not an object reaches attribute access
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_a_malformed_patch_is_invalid_not_a_server_fault[operation-not-object]
+
+diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
+--- a/packages/aivs-server/src/aivs_server/services/scim.py
++++ b/packages/aivs-server/src/aivs_server/services/scim.py
+@@ -123,9 +123,6 @@ def active_from_resource(body: object) -> bool | None:
+ 
+ 
+ def _active_in_operation(operation: object) -> bool | None:
+-    if not isinstance(operation, Mapping):
+-        reason = "each operation is an object"
+-        raise ScimInvalidError(reason)
+     if str(operation.get("op", "")).lower() not in {"replace", "add"}:
+         return None
+     path = operation.get("path")

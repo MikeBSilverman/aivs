@@ -1,0 +1,16 @@
+Mutation M1274: another firm's pending claim stays approvable when a new claim contests it
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_new_claim_makes_another_firms_pending_claim_a_conflict
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -208,7 +208,6 @@ async def record_domain_plan(
+         await _open_change(session, change, _PENDING, now)
+     for change in sorted(plan.conflicts.difference(open_rows)):
+         await _open_change(session, change, _CONFLICT, now)
+-    await _contest_elsewhere(session, plan, answered)
+     return plan
+ 
+ 

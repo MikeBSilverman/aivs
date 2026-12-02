@@ -334,7 +334,9 @@ async def _read_salesforce_domains(settings: Settings) -> None:
     async with httpx.AsyncClient(timeout=login.timeout_seconds) as client:
         claimed = await fetch_claimed_domains(client, login, accounts, now=dt.datetime.now(dt.UTC))
     async with session_scope() as session:
-        await record_domain_plan(session, claimed=claimed, now=await database_now(session))
+        await record_domain_plan(
+            session, claimed_by_account=claimed, now=await database_now(session)
+        )
 
 
 async def _summarise_audit_reads() -> None:

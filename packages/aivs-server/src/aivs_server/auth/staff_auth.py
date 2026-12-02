@@ -217,10 +217,6 @@ async def set_directory_person_active(
         if person is None:
             return None
         if wanted is not None:
-            now = await database_now(session)
-            if wanted:
-                await scim.reactivate_person(session, person, now=now)
-            else:
-                await scim.deactivate_person(session, person, now=now)
+            await scim.set_active(session, person, wanted=wanted, now=await database_now(session))
             await session.commit()
         return DirectoryPerson.of(person)

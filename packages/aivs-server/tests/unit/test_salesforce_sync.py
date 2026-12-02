@@ -102,8 +102,11 @@ def account(account_id: str, domains: str | None) -> dict:
 
 
 async def fetch(fake: FakeSalesforce, login, accounts: dict[str, uuid.UUID]):
+    """What the reader returns by Account, shown by the firm each test linked it to."""
     async with fake.client() as client:
-        return await fetch_claimed_domains(client, login, accounts, now=NOW)
+        by_account = await fetch_claimed_domains(client, login, list(accounts), now=NOW)
+    firms = {account.upper(): org_id for account, org_id in accounts.items()}
+    return {firms[account]: domains for account, domains in by_account.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -336,3 +339,18 @@ async def test_the_job_is_registered_and_does_nothing_unconfigured():
     names = [component.name for component in main_module.background_components(settings)]
     assert "salesforce_domains" in names
     assert await main_module._read_salesforce_domains(settings) is None
+
+
+@pytest.mark.requirement("SF-105")
+async def test_an_account_returned_without_its_field_is_left_out(login):
+    """Absent is not empty: a field the integration user cannot read, or one
+    configured in another case, must not read as "no domains"."""
+    fake = FakeSalesforce([{"attributes": {"type": "Account"}, "Id": BANK_ACCOUNT}])
+
+    assert await fetch(fake, login, {BANK_ACCOUNT: BANK}) == {}
+
+
+async def test_the_field_name_is_matched_without_case(login):
+    fake = FakeSalesforce([{"Id": BANK_ACCOUNT, "email_domains__C": "bank.example"}])
+
+    assert await fetch(fake, login, {BANK_ACCOUNT: BANK}) == {BANK: frozenset({"bank.example"})}

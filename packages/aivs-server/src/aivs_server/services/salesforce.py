@@ -21,7 +21,6 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
-import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
@@ -108,31 +107,46 @@ def parse_domain_field(text: str | None) -> frozenset[str] | None:
         return None
 
 
-def _claims_by_org(
+def _claims_by_account(
     records: Iterable[Mapping[str, Any]],
-    accounts: Mapping[str, uuid.UUID],
+    accounts: Iterable[str],
     domain_field: str,
-) -> dict[uuid.UUID, frozenset[str]]:
-    """Each returned Account's domains, under the organisation it is linked to.
+) -> dict[str, frozenset[str]]:
+    """Each returned linked Account's domains, keyed by its id in upper case.
 
     Ids are compared without case: the 18-character form is unique that way,
-    and staff may have typed it in either.
+    and staff may have typed it in either. Which organisation an Account
+    belongs to is not decided here (``mail_domain_changes.record_domain_plan``).
     """
-    by_folded = {account.casefold(): org_id for account, org_id in accounts.items()}
-    claimed: dict[uuid.UUID, frozenset[str]] = {}
+    linked = {account.upper() for account in accounts}
+    claimed: dict[str, frozenset[str]] = {}
     for record in records:
-        org_id = by_folded.get(str(record.get("Id", "")).casefold())
-        if org_id is None:
+        account = str(record.get("Id", "")).upper()
+        if account not in linked:
             continue
-        domains = parse_domain_field(record.get(domain_field))
+        domains = _domains_of(record, domain_field)
         if domains is None:
             logger.warning(
-                "salesforce account lists something that is not a domain; nothing proposed for it",
-                extra={"salesforce_account": record.get("Id"), "org_id": str(org_id)},
+                "salesforce account's domain field is missing or lists something that is "
+                "not a domain; nothing proposed for it",
+                extra={"salesforce_account": account},
             )
             continue
-        claimed[org_id] = domains
+        claimed[account] = domains
     return claimed
+
+
+def _domains_of(record: Mapping[str, Any], domain_field: str) -> frozenset[str] | None:
+    """The record's domains, or ``None`` if its field is absent or unreadable.
+
+    Absent is not empty: a field name configured in the wrong case, or one the
+    integration user cannot read, comes back without the key, and reading that
+    as "no domains" would propose removing every linked firm's domains.
+    """
+    by_name = {str(key).lower(): value for key, value in record.items()}
+    if domain_field.lower() not in by_name:
+        return None
+    return parse_domain_field(by_name[domain_field.lower()])
 
 
 # ---------------------------------------------------------------------------
@@ -216,11 +230,11 @@ def _chunks(items: Sequence[str]) -> Iterator[Sequence[str]]:
 async def fetch_claimed_domains(
     client: httpx.AsyncClient,
     login: SalesforceLogin,
-    accounts: Mapping[str, uuid.UUID],
+    accounts: Sequence[str],
     *,
     now: dt.datetime,
-) -> dict[uuid.UUID, frozenset[str]]:
-    """The domains Salesforce lists for each linked organisation it returned.
+) -> dict[str, frozenset[str]]:
+    """The domains Salesforce lists for each linked Account it returned, by Account.
 
     Raises ``SalesforceError`` if signing in or any query fails, so a partial
     read is never mistaken for the whole answer.
@@ -231,4 +245,4 @@ async def fetch_claimed_domains(
     records: list[Mapping[str, Any]] = []
     for chunk in _chunks(sorted(accounts)):
         records.extend(await _query(client, login, token, _soql(login.domain_field, chunk)))
-    return _claims_by_org(records, accounts, login.domain_field)
+    return _claims_by_account(records, accounts, login.domain_field)

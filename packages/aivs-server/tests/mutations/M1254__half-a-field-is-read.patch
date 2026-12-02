@@ -7,7 +7,7 @@ Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_an_acc
 diff --git a/packages/aivs-server/src/aivs_server/services/salesforce.py b/packages/aivs-server/src/aivs_server/services/salesforce.py
 --- a/packages/aivs-server/src/aivs_server/services/salesforce.py
 +++ b/packages/aivs-server/src/aivs_server/services/salesforce.py
-@@ -102,10 +102,13 @@ def parse_domain_field(text: str | None) -> frozenset[str] | None:
+@@ -101,10 +101,13 @@ def parse_domain_field(text: str | None) -> frozenset[str] | None:
      """The domains a field lists, each in its stored form; ``None`` if any entry is
      not a domain. An empty field lists none."""
      entries = [entry for entry in _SEPARATORS.split(text or "") if entry]
@@ -24,4 +24,4 @@ diff --git a/packages/aivs-server/src/aivs_server/services/salesforce.py b/packa
 +    return frozenset(parsed)
  
  
- def _claims_by_org(
+ def _claims_by_account(

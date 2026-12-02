@@ -1,0 +1,17 @@
+Mutation M1273: a conflict turns approvable when one claimant goes unread
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_conflict_stays_a_conflict_while_one_claimant_goes_unread
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -200,7 +200,7 @@ async def record_domain_plan(
+     plan = plan_domain_changes(
+         recorded=await _recorded_domains(session, answered),
+         claimed=claimed,
+-        claimed_elsewhere=await _open_additions_outside(session, answered),
++        claimed_elsewhere=frozenset(),
+     )
+     for row in open_rows.values():
+         await _settle_open_change(session, row, plan.wanted_status(_key(row)), now)

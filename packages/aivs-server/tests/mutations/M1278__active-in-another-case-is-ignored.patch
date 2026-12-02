@@ -1,0 +1,18 @@
+Mutation M1278: a deactivation spelt Active, or with the User URN, matches nothing
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_patch_is_read_for_active_alone[capitalised-value]
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_patch_is_read_for_active_alone[urn-path]
+
+diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
+--- a/packages/aivs-server/src/aivs_server/services/scim.py
++++ b/packages/aivs-server/src/aivs_server/services/scim.py
+@@ -147,7 +147,7 @@ def _active_in_attributes(attributes: Mapping[Any, Any]) -> bool | None:
+ 
+ 
+ def _attribute_name(name: str) -> str:
+-    return name.lower().removeprefix(_USER_URN_PREFIX)
++    return name
+ 
+ 
+ def _as_bool(value: object) -> bool:

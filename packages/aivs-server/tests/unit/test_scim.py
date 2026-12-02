@@ -24,7 +24,7 @@ from aivs_server.auth.sessions import (
 from aivs_server.db.models import AuditLog, Operator, PortalSession
 from aivs_server.main import create_app
 from aivs_server.services.detections import RULES, Rule, run_detections
-from aivs_server.services.scim import requested_active, token_matches
+from aivs_server.services.scim import ScimInvalidError, active_from_patch, token_matches
 from tests.sso_support import ISSUER, SCIM_TOKEN, SCIM_TOKEN_SHA256, browser, sso_settings
 from tests.unit.test_smtp_settings import _settings
 
@@ -102,14 +102,14 @@ async def test_the_directory_finds_a_linked_person_by_user_name(client, alice):
 async def test_the_directory_sees_nobody_the_member_issuer_did_not_link(
     client, session, make_operator, firm, isac_org, alice
 ):
-    """Not a person with a certificate and password, not another issuer's, not ISAC staff."""
+    """Not a person never linked, not another issuer's, not ISAC staff -- even one whose
+    row names the member issuer, which SSO never writes and the hosting ISAC's
+    organisation is refused for anyway."""
     local, _seed = await make_operator(
         firm, roles=(OperatorRole.ANALYST,), email="bob@meridian.test"
     )
     other = await federated(make_operator, firm, "carol@meridian.test", issuer="https://other.test")
-    staff, _seed = await make_operator(
-        isac_org, roles=(OperatorRole.ISAC_EDITOR,), email="s@isac.test"
-    )
+    staff = await federated(make_operator, isac_org, "s@isac.test")
     await session.commit()
 
     listed = (await client.get(USERS, headers=SCIM)).json()
@@ -333,18 +333,127 @@ async def test_the_directory_turns_back_on_only_whom_it_turned_off(client, sessi
     assert not (await reload(session, alice)).is_active
 
 
+def patch(*operations: object) -> dict:
+    return {"schemas": [PATCH_OP], "Operations": list(operations)}
+
+
+@pytest.mark.requirement("SF-108")
 @pytest.mark.parametrize(
-    ("operations", "wanted"),
+    ("body", "wanted"),
     [
-        ([{"op": "Replace", "path": "active", "value": "False"}], False),
-        ([{"op": "replace", "path": "active", "value": True}], True),
-        ([{"op": "replace", "value": {"active": False, "displayName": "x"}}], False),
-        ([{"op": "remove", "path": "active"}], None),
-        ([{"op": "replace", "path": "displayName", "value": "x"}], None),
+        (patch({"op": "Replace", "path": "active", "value": "False"}), False),
+        (patch({"op": "replace", "path": "active", "value": True}), True),
+        (patch({"op": "replace", "value": {"active": False, "displayName": "x"}}), False),
+        # RFC 7643 §2.1: attribute names are case-insensitive, and a path may
+        # carry the User schema's URN. Either unrecognised would answer 200
+        # and leave the person on.
+        (patch({"op": "replace", "value": {"Active": False}}), False),
+        (patch({"op": "replace", "path": "ACTIVE", "value": "false"}), False),
+        (
+            patch(
+                {
+                    "op": "replace",
+                    "path": "urn:ietf:params:scim:schemas:core:2.0:User:active",
+                    "value": False,
+                }
+            ),
+            False,
+        ),
+        (patch({"op": "remove", "path": "active"}), None),
+        (patch({"op": "replace", "path": "displayName", "value": "x"}), None),
+    ],
+    ids=[
+        "entra",
+        "okta-path",
+        "okta-value",
+        "capitalised-value",
+        "capitalised-path",
+        "urn-path",
+        "remove-ignored",
+        "other-attribute",
     ],
 )
-def test_the_patch_is_read_for_active_alone(operations, wanted):
-    assert requested_active(operations) is wanted
+def test_the_patch_is_read_for_active_alone(body, wanted):
+    assert active_from_patch(body) is wanted
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        patch("x"),
+        {"schemas": PATCH_OP, "Operations": []},
+        {"schemas": [PATCH_OP], "Operations": {"op": "replace"}},
+        patch({"op": "replace", "value": "not an object"}),
+        patch({"op": "replace", "path": 7, "value": False}),
+        ["not", "an", "object"],
+    ],
+    ids=[
+        "operation-not-object",
+        "schemas-not-list",
+        "operations-not-list",
+        "value-not-object",
+        "path-not-string",
+        "body-not-object",
+    ],
+)
+def test_a_malformed_patch_is_invalid_not_a_server_fault(body):
+    with pytest.raises(ScimInvalidError):
+        active_from_patch(body)
+
+
+async def test_a_malformed_patch_is_a_400_over_the_wire(client, session, alice):
+    for body in (patch("x"), {"schemas": PATCH_OP, "Operations": []}):
+        refused = await client.patch(f"{USERS}/{alice.id}", json=body, headers=SCIM)
+        assert refused.status_code == 400, refused.text
+        assert refused.json()["scimType"] == "invalidSyntax"
+    assert (await reload(session, alice)).is_active
+
+
+@pytest.mark.requirement("SF-108")
+async def test_a_linked_person_with_a_password_too_is_turned_off(
+    client, session, make_operator, firm
+):
+    """Linked is the test, whatever else the person holds: leaving the directory
+    means leaving the firm, and a certificate and password do not change that."""
+    both = await federated(make_operator, firm, "dana@meridian.test")
+    await session.commit()
+    assert (await reload(session, both)).password_hash is not None
+
+    turned_off = await client.delete(f"{USERS}/{both.id}", headers=SCIM)
+
+    assert turned_off.status_code == 204
+    assert not (await reload(session, both)).is_active
+
+
+async def test_a_very_large_start_index_is_refused_not_a_server_fault(client):
+    refused = await client.get(USERS, params={"startIndex": 2**40}, headers=SCIM)
+    assert refused.status_code in {400, 422}
+
+
+@pytest.mark.requirement("SF-108")
+@pytest.mark.parametrize(
+    ("overrides", "named"),
+    [
+        ({"scim_token_sha256_previous": SCIM_TOKEN_SHA256}, "scim_token_sha256_previous"),
+        (
+            {
+                "scim_token_sha256": SCIM_TOKEN_SHA256,
+                "scim_token_sha256_previous": SCIM_TOKEN_SHA256,
+            },
+            "equal to the current",
+        ),
+        ({"scim_token_sha256": hashlib.sha256(b"").hexdigest()}, "empty token"),
+    ],
+    ids=["previous-alone", "equal", "empty-token"],
+)
+def test_a_digest_that_cannot_be_meant_stops_the_instance(overrides, named):
+    sso = {
+        "oidc_member_issuer": ISSUER,
+        "oidc_member_client_id": "c",
+        "oidc_member_redirect_uri": "https://members.aivs.test/portal/sso/callback",
+    }
+    with pytest.raises(ValidationError, match=named):
+        _settings(**sso, **overrides)
 
 
 async def test_an_active_that_is_not_a_boolean_is_refused(client, session, alice):

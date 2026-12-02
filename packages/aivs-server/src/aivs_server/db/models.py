@@ -163,11 +163,11 @@ class Organization(TimestampMixin, Base):
     #: staff; a sign-in naming a group that maps to no organisation grants nothing.
     directory_object_id: Mapped[str | None] = mapped_column(String(200), nullable=True, unique=True)
     #: The Salesforce Account whose mail-domain field the hourly sync reads
-    #: (Q44), in its 18-character form. Set by membership staff; the sync
-    #: never creates an organisation and reads no Account not named here.
-    salesforce_account_id: Mapped[str | None] = mapped_column(
-        String(18), nullable=True, unique=True
-    )
+    #: (Q44), in its 18-character form, as staff typed it. Set by membership
+    #: staff; the sync never creates an organisation and reads no Account not
+    #: named here. Unique without case (``uq_organizations_salesforce_account``):
+    #: the 18-character id is case-insensitive, and the sync compares it so.
+    salesforce_account_id: Mapped[str | None] = mapped_column(String(18), nullable=True)
     contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     #: How often the organisation is told content became visible to it. The
     #: default is today's behaviour: one notice per submission, at once.
@@ -193,6 +193,11 @@ class Organization(TimestampMixin, Base):
         ),
         CheckConstraint(
             "salesforce_account_id ~ '^[A-Za-z0-9]{18}$'", name="salesforce_account_format"
+        ),
+        Index(
+            "uq_organizations_salesforce_account",
+            func.upper(text("salesforce_account_id")),
+            unique=True,
         ),
         # One hosting ISAC per instance. Policy keys ISAC powers on the type,
         # not on an id, so a second admin-type organisation would be a second

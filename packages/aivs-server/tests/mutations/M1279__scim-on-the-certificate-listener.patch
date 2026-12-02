@@ -1,0 +1,16 @@
+Mutation M1279: the certificate listener proxies SCIM through its catch-all
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_proxy_config.py::test_the_certificate_listener_answers_scim_itself_and_never_proxies_it
+
+diff --git a/deploy/nginx/nginx.conf b/deploy/nginx/nginx.conf
+--- a/deploy/nginx/nginx.conf
++++ b/deploy/nginx/nginx.conf
+@@ -455,7 +455,6 @@ http {
+         # The member directory's SCIM door is the public listener's alone
+         # (Q46): here a member's certificate would be a second place to try
+         # tokens, under the members' rate limit rather than SCIM's.
+-        location ^~ /scim/ { return 404; }
+ 
+         location / {
+             include     /etc/nginx/snippets/aivs-identity-headers.conf;

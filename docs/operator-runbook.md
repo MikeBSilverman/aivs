@@ -1532,6 +1532,11 @@ change the token in the directory; then unset the previous digest and restart.
 Do it at once if the token may have leaked (`directory_deactivation_burst`,
 §9.1): whoever holds it can turn off any SSO person (threat model R54).
 
+**Who it reaches:** everyone who has signed in through member SSO at least
+once, including a person who also holds a certificate and password; nobody who
+has only ever used the certificate. Only `/scim/v2/Users` on the public
+listener answers; the certificate listener refuses SCIM.
+
 **A person turned off by mistake:** turn them back on in the directory, which
 AIVS accepts because the directory turned them off. A person AIVS deactivated
 for any other reason (offboarding, for one) stays off whatever the directory

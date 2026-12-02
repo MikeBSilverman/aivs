@@ -88,6 +88,7 @@ from aivs_server.services.directory_groups import DirectoryGroupError, set_direc
 from aivs_server.services.enrolment import enrolment_problem
 from aivs_server.services.instance_status import gather_status
 from aivs_server.services.mail_domain_changes import (
+    DomainChangeNotFoundError,
     MailDomainChangeError,
     approve_domain_change,
     open_domain_changes,
@@ -466,7 +467,7 @@ async def mail_domain_change_screen(
     try:
         change = await decide(session, ctx, change_id=change_id, now=await database_now(session))
         await session.commit()
-    except LookupError as exc:
+    except DomainChangeNotFoundError as exc:
         await session.rollback()
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found") from exc
     except (MailDomainChangeError, MailDomainError) as exc:

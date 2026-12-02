@@ -1,16 +1,16 @@
 Mutation M1257: relinking an Account leaves what the previous Account proposed
-Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in 714e59b (regenerated for the case-folded comparison)
 
 Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_relinking_withdraws_what_the_previous_account_proposed
 
 diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
 --- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
 +++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
-@@ -362,8 +362,6 @@ async def set_salesforce_account(
+@@ -453,8 +453,6 @@ async def set_salesforce_account(
      previous = organisation.salesforce_account_id
      organisation.salesforce_account_id = account_id
      await session.flush()
--    if previous != account_id:
+-    if _folded(previous) != _folded(account_id):
 -        await withdraw_open_changes(session, organisation.id, now=now)
      await record(
          session,

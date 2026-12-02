@@ -12,7 +12,13 @@ import uuid
 import pytest
 from sqlalchemy import select
 
-from aivs_schemas.enums import MailDomainChangeKind, MailDomainChangeStatus, OperatorRole, OrgType
+from aivs_schemas.enums import (
+    MailDomainChangeKind,
+    MailDomainChangeStatus,
+    OperatorRole,
+    OrgStatus,
+    OrgType,
+)
 from aivs_server.audit.log import AuditAction
 from aivs_server.db.models import AuditLog, MailDomainChange
 from aivs_server.services.detections import RULES, run_detections
@@ -39,6 +45,7 @@ ACCOUNT = "001A000001AbCdEFGH"
 @pytest.mark.requirement("SF-105")
 def test_the_plan_adds_what_the_source_claims_and_removes_what_it_dropped():
     plan = plan_domain_changes(
+        claimed_elsewhere=frozenset(),
         recorded={BANK: frozenset({"old.example", "kept.example"})},
         claimed={BANK: frozenset({"kept.example", "new.example"})},
     )
@@ -52,6 +59,7 @@ def test_the_plan_adds_what_the_source_claims_and_removes_what_it_dropped():
 @pytest.mark.requirement("SF-105")
 def test_a_domain_claimed_for_two_members_is_a_conflict_for_both_and_a_proposal_for_neither():
     plan = plan_domain_changes(
+        claimed_elsewhere=frozenset(),
         recorded={},
         claimed={BANK: frozenset({"shared.example"}), MERIDIAN: frozenset({"shared.example"})},
     )
@@ -67,6 +75,7 @@ def test_an_organisation_the_source_did_not_answer_for_loses_nothing():
     """An Account Salesforce did not return says nothing about its domains;
     reading silence as "none" would propose removing every one of them."""
     plan = plan_domain_changes(
+        claimed_elsewhere=frozenset(),
         recorded={BANK: frozenset({"bank.example"}), MERIDIAN: frozenset({"meridian.example"})},
         claimed={BANK: frozenset({"bank.example"})},
     )
@@ -87,12 +96,22 @@ async def meridian(make_org):
     return await make_org("meridian", org_type=OrgType.GSIB)
 
 
+def account_of(org) -> str:
+    """An 18-character Account id for a firm the test has not linked itself."""
+    return f"001A{org.id.hex[:14]}"
+
+
 async def sync(session, claimed: dict) -> None:
-    await record_domain_plan(
-        session,
-        claimed={org.id: frozenset(domains) for org, domains in claimed.items()},
-        now=dt.datetime.now(dt.UTC),
-    )
+    """What one run of the job records: each firm's Account, as currently linked
+    (linked here first if the test has not), with the domains Salesforce lists."""
+    by_account = {}
+    for org, domains in claimed.items():
+        await session.refresh(org)
+        if org.salesforce_account_id is None:
+            org.salesforce_account_id = account_of(org)
+        by_account[org.salesforce_account_id] = frozenset(domains)
+    await session.commit()
+    await record_domain_plan(session, claimed_by_account=by_account, now=dt.datetime.now(dt.UTC))
     await session.commit()
 
 
@@ -410,3 +429,104 @@ async def test_the_open_index_refuses_a_second_open_row_for_one_change(session, 
     )
     with pytest.raises(Exception, match="uq_mail_domain_changes_one_open"):
         await session.commit()
+
+
+# ---------------------------------------------------------------------------
+# T22's review: the link at record time, conflicts that outlive a silent run,
+# the Account in any case, and who can read that a proposal exists
+# ---------------------------------------------------------------------------
+async def record_by_account(session, by_account: dict) -> None:
+    """The job's second step on its own: what it read, recorded now."""
+    await record_domain_plan(
+        session,
+        claimed_by_account={account: frozenset(domains) for account, domains in by_account.items()},
+        now=dt.datetime.now(dt.UTC),
+    )
+    await session.commit()
+
+
+@pytest.mark.requirement("SF-105")
+@pytest.mark.parametrize("meanwhile", ["relinked", "unlinked", "offboarded"])
+async def test_an_answer_read_before_the_link_changed_proposes_nothing(session, bank, meanwhile):
+    """The job reads the links, goes out to Salesforce, then records. A link that
+    changed in between must not have the old Account's domains filed under it."""
+    bank.salesforce_account_id = ACCOUNT
+    await session.commit()
+    read_while_linked = {ACCOUNT: {"old-account.example"}}
+    if meanwhile == "relinked":
+        bank.salesforce_account_id = "001A000001ZzZzZZZZ"
+    elif meanwhile == "unlinked":
+        bank.salesforce_account_id = None
+    else:
+        bank.status = OrgStatus.OFFBOARDED
+    await session.commit()
+
+    await record_by_account(session, read_while_linked)
+
+    assert await rows(session, bank) == []
+
+
+async def test_an_account_is_matched_to_its_firm_in_any_case(session, bank):
+    bank.salesforce_account_id = ACCOUNT.lower()
+    await session.commit()
+
+    await record_by_account(session, {ACCOUNT.upper(): {"bank.example"}})
+
+    assert await rows(session, bank) == [("bank.example", "add", "pending", True)]
+
+
+@pytest.mark.requirement("SF-105")
+async def test_a_conflict_stays_a_conflict_while_one_claimant_goes_unread(
+    client, session, isac, bank, meridian
+):
+    _isac_org, headers = isac
+    await sync(session, {bank: {"shared.example"}, meridian: {"shared.example"}})
+
+    # Meridian's Account is not returned this run (or its field is unreadable).
+    await record_by_account(session, {bank.salesforce_account_id: {"shared.example"}})
+
+    assert [c["status"] for c in await listed(client, headers)] == ["conflict", "conflict"]
+
+
+@pytest.mark.requirement("SF-105")
+async def test_a_new_claim_makes_another_firms_pending_claim_a_conflict(
+    client, session, isac, bank, meridian
+):
+    _isac_org, headers = isac
+    await sync(session, {meridian: {"shared.example"}})
+    await sync(session, {bank: set()})  # links bank; Meridian is not answered from here on
+
+    await record_by_account(session, {bank.salesforce_account_id: {"shared.example"}})
+
+    assert sorted((c["org_id"], c["status"]) for c in await listed(client, headers)) == sorted(
+        [(str(bank.id), "conflict"), (str(meridian.id), "conflict")]
+    )
+
+
+@pytest.mark.requirement("SF-105")
+async def test_one_account_cannot_be_linked_twice_by_changing_its_case(
+    client, isac, bank, meridian
+):
+    _isac_org, headers = isac
+    assert (await link(client, headers, bank, ACCOUNT)).status_code == 200
+    assert (await link(client, headers, meridian, ACCOUNT.lower())).status_code == 409
+
+
+@pytest.mark.requirement("SF-105")
+async def test_a_proposal_is_recorded_under_no_firm_so_its_auditor_cannot_read_it(
+    session, bank, meridian
+):
+    """A conflict row filed under a member would tell that member's own auditor
+    that another firm's Account lists a domain it claims."""
+    await sync(session, {bank: {"shared.example"}, meridian: {"shared.example"}})
+
+    audited = (
+        await session.execute(
+            select(AuditLog.org_id, AuditLog.details).where(
+                AuditLog.action.in_(["mail_domain_change.proposed", "mail_domain_change.conflict"])
+            )
+        )
+    ).all()
+    assert audited
+    assert {org_id for org_id, _details in audited} == {None}
+    assert {details["org_id"] for _org_id, details in audited} == {str(bank.id), str(meridian.id)}

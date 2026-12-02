@@ -1,0 +1,17 @@
+Mutation M1275: one Account can be linked to two firms by changing its case
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_one_account_cannot_be_linked_twice_by_changing_its_case
+
+diff --git a/packages/aivs-server/src/aivs_server/db/models.py b/packages/aivs-server/src/aivs_server/db/models.py
+--- a/packages/aivs-server/src/aivs_server/db/models.py
++++ b/packages/aivs-server/src/aivs_server/db/models.py
+@@ -197,7 +197,7 @@ class Organization(TimestampMixin, Base):
+         Index(
+             "uq_organizations_salesforce_account",
+             func.upper(text("salesforce_account_id")),
+-            unique=True,
++            unique=False,
+         ),
+         # One hosting ISAC per instance. Policy keys ISAC powers on the type,
+         # not on an id, so a second admin-type organisation would be a second

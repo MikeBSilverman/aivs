@@ -1,0 +1,17 @@
+Mutation M1272: an answer read before offboarding is filed under the offboarded firm
+Re-applies: the code as it was before T22's review (0f9f5d1)
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_an_answer_read_before_the_link_changed_proposes_nothing[offboarded]
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -218,7 +218,7 @@ async def _claims_by_current_link(
+     by_account = {account.upper(): domains for account, domains in claimed_by_account.items()}
+     linked = await session.execute(
+         select(Organization.id, Organization.salesforce_account_id)
+-        .where(func.upper(Organization.salesforce_account_id).in_(by_account), _READ_FOR)
++        .where(func.upper(Organization.salesforce_account_id).in_(by_account))
+         .order_by(Organization.id)
+         .with_for_update(of=Organization)
+     )

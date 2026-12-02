@@ -372,14 +372,16 @@ build order, and nothing is built.
 
 ### How success will be measured
 
-These are the measures the product is built to move. **Only lead time is
-computed** (each firm's own, and a sector median withheld below k); each other
-lists what has to exist before it can be.
+These are the measures the product is built to move. **The two headline
+measures are computed**, each in a firm's own quarterly statement and as a
+sector figure withheld below k (`GET /api/v1/organizations/{id}/lead-time`,
+`GET /api/v1/lead-time/sector`); each other lists what has to exist before it
+can be.
 
 | Measure | Why it matters | Collectable once |
 | --- | --- | --- |
 | Lead time versus NVD and KEV | The number that justifies the dues: how much earlier members knew | KEV enrichment and the canonical vulnerability page |
-| Share of advisories with something to do (readiness not `none`) | Whether the page answers "what do we do" | "What's available" |
+| Share of advisories with something to do (readiness not `none`) | Whether the page answers "what do we do" | Computed (SF-109): `with_something_to_do` beside lead time |
 | Analyst minutes per advisory | Whether the ISAC's staff scale | Canonical page and the review queue's timings |
 | Contributions per member per quarter | Whether members share, not only read | Contributions on public CVEs |
 | Share of members with at least one contribution a month; median time to first contribution; 30-day repeat rate | Breadth, so one large firm's volume cannot stand in for participation | Contributions on public CVEs |

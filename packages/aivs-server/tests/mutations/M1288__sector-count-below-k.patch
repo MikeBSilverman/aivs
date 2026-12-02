@@ -1,0 +1,17 @@
+Mutation M1288: the sector's "something to do" count is shown below k
+Re-applies: the count and its denominator unwithheld
+
+Expect red: packages/aivs-server/tests/unit/test_lead_time.py::test_the_sector_counts_pages_with_something_to_do_withheld_below_k[4-False]
+
+diff --git a/packages/aivs-server/src/aivs_server/services/lead_time.py b/packages/aivs-server/src/aivs_server/services/lead_time.py
+--- a/packages/aivs-server/src/aivs_server/services/lead_time.py
++++ b/packages/aivs-server/src/aivs_server/services/lead_time.py
+@@ -333,7 +333,7 @@ async def sector_median(
+         median_days_ahead_of_kev=_withheld_median(kev),
+         compared_with_nvd=_withheld_count(len(nvd)),
+         compared_with_kev=_withheld_count(len(kev)),
+-        advisories=_withheld_count(len(items)),
++        advisories=len(items),
+         with_something_to_do=(
+             with_something_to_do if _withheld_count(len(items)) is not None else None
+         ),

@@ -295,7 +295,10 @@ Built, except where a line says otherwise:
 - **Lead time** is a query, first visible to the organisation against
   `nvd_published` and `kev_date_added` per item, shown to each organisation
   about itself; the ISAC sees a sector median over distribution dates,
-  withheld below k.
+  withheld below k. Beside each lead is whether the page said what to do
+  (readiness not `none`, judged at the quarter's end): through the firm's own
+  visibility in its statement, and over content released to anyone in the
+  sector's count, withheld below k with it (SF-109).
 - **"New since you last read"** is computed from the organisation's portal
   receipts, not stored.
 - **`review_by` on a course of action** is in the 2.0 extension, and the

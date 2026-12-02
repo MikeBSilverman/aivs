@@ -1,0 +1,16 @@
+Mutation M1287: the sector counts a fix still under embargo as something to do
+Re-applies: the sector's scope without its release bound
+
+Expect red: packages/aivs-server/tests/unit/test_lead_time.py::test_a_fix_still_under_embargo_is_not_yet_something_to_do
+
+diff --git a/packages/aivs-server/src/aivs_server/services/lead_time.py b/packages/aivs-server/src/aivs_server/services/lead_time.py
+--- a/packages/aivs-server/src/aivs_server/services/lead_time.py
++++ b/packages/aivs-server/src/aivs_server/services/lead_time.py
+@@ -380,7 +380,6 @@ def _released_objects(at: dt.datetime) -> Select[Any]:
+         .where(
+             Submission.state.in_(tuple(VISIBLE_SUBMISSION_STATES)),
+             Circle.is_sandbox.is_(False),
+-            Distribution.date_added <= at,
+         )
+     )
+ 

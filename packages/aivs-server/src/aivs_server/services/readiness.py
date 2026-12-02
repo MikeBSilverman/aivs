@@ -41,6 +41,7 @@ __all__ = [
     "ReadinessInput",
     "VulnerabilityNotVisibleError",
     "assess",
+    "has_something_to_do",
     "readiness_for",
     "readiness_in",
 ]
@@ -155,6 +156,24 @@ def assess(
             if value is Availability.LAPSED
         },
     )
+
+
+def has_something_to_do(readiness: Readiness) -> bool:
+    """Whether the page answers "what do we do": readiness is not ``none``.
+
+    Any group the reader can act on counts -- a fix, a mitigation, a current
+    detection, a way to validate, or conditions that let it check whether it
+    is affected. A statement that there is no fix is an answer, but not one a
+    member can act on, so it does not count; nor does a lapsed claim.
+    """
+    groups = (
+        readiness.remediation,
+        readiness.mitigation,
+        readiness.detection,
+        readiness.validation,
+        readiness.scoping,
+    )
+    return Availability.AVAILABLE in groups
 
 
 def _claim(obj: ReadinessInput) -> tuple[str, str] | None:

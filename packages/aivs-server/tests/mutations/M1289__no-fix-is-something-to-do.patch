@@ -1,0 +1,18 @@
+Mutation M1289: a stated "no fix" or a lapsed claim counts as something to do
+Re-applies: readiness not "none" read as any answer at all, rather than an available group
+
+Expect red: packages/aivs-server/tests/unit/test_lead_time.py::test_no_fix_stated_or_a_lapsed_claim_is_nothing_to_do[none_available]
+Expect red: packages/aivs-server/tests/unit/test_lead_time.py::test_no_fix_stated_or_a_lapsed_claim_is_nothing_to_do[lapsed]
+
+diff --git a/packages/aivs-server/src/aivs_server/services/readiness.py b/packages/aivs-server/src/aivs_server/services/readiness.py
+--- a/packages/aivs-server/src/aivs_server/services/readiness.py
++++ b/packages/aivs-server/src/aivs_server/services/readiness.py
+@@ -173,7 +173,7 @@ def has_something_to_do(readiness: Readiness) -> bool:
+         readiness.validation,
+         readiness.scoping,
+     )
+-    return Availability.AVAILABLE in groups
++    return any(group is not Availability.UNAVAILABLE for group in groups)
+ 
+ 
+ def _claim(obj: ReadinessInput) -> tuple[str, str] | None:

@@ -21,6 +21,14 @@ Two readers, two answers, and neither sees the other's:
   It is computed from distribution dates alone -- no member's behaviour enters
   it -- and is withheld below ``K_ANONYMITY`` items, so a quiet quarter does not
   turn a median into one identifiable vulnerability's timing.
+
+Beside each lead sits the second headline measure: whether the page answers
+"what do we do" (readiness not ``none``, ``readiness.has_something_to_do``).
+A member's is read through its own visibility; the sector's over content
+released to anyone, so a fix still under embargo is not yet something a
+member can do. Both are taken as of the quarter's end (or now, within it):
+a closed quarter's figure does not drift as indicators expire or later fixes
+arrive.
 """
 
 from __future__ import annotations
@@ -40,7 +48,9 @@ from aivs_server.auth.context import AuthContext
 from aivs_server.auth.policy import distribution_visibility_clause
 from aivs_server.db.models import Circle, Distribution, StixObject, Submission
 from aivs_server.services.member_staff_reads import own_actioned_count
+from aivs_server.services.readiness import has_something_to_do, readiness_in
 from aivs_server.services.telemetry import K_ANONYMITY
+from aivs_server.services.visible import VulnerabilityNotVisibleError, visible_objects
 
 __all__ = [
     "ItemLead",
@@ -105,6 +115,8 @@ class ItemLead:
     first_visible: dt.datetime
     nvd_lead_days: float | None
     kev_lead_days: float | None
+    #: Whether the reader's page for it said what to do, at the quarter's end.
+    has_something_to_do: bool
 
 
 @dataclass(frozen=True)
@@ -116,6 +128,7 @@ class OrgStatement:
     before_kev: int
     median_days_ahead_of_nvd: float | None
     actioned: int
+    with_something_to_do: int
 
 
 @dataclass(frozen=True)
@@ -127,13 +140,22 @@ class SectorMedian:
     #: Withheld with the medians: below K, the count is itself the disclosure.
     compared_with_nvd: int | None
     compared_with_kev: int | None
+    #: Vulnerabilities first distributed in the quarter, and how many of their
+    #: pages said what to do. Both withheld below K, like the medians.
+    advisories: int | None
+    with_something_to_do: int | None
 
 
 # ---------------------------------------------------------------------------
 # Pure arithmetic
 # ---------------------------------------------------------------------------
 def item_lead(
-    stix_id: str, name: str, first_visible: dt.datetime, versions: Iterable[Mapping[str, Any]]
+    stix_id: str,
+    name: str,
+    first_visible: dt.datetime,
+    versions: Iterable[Mapping[str, Any]],
+    *,
+    something_to_do: bool,
 ) -> ItemLead:
     """The lead for one vulnerability, from the versions of it the reader can see.
 
@@ -150,6 +172,7 @@ def item_lead(
         first_visible=first_visible,
         nvd_lead_days=_lead_days(first_visible, nvd),
         kev_lead_days=_lead_days(first_visible, kev),
+        has_something_to_do=something_to_do,
     )
 
 
@@ -163,6 +186,7 @@ def summarise(quarter: Quarter, items: Sequence[ItemLead], actioned: int) -> Org
         before_kev=sum(1 for item in items if (item.kev_lead_days or 0) > 0),
         median_days_ahead_of_nvd=_median(ahead_of_nvd) if ahead_of_nvd else None,
         actioned=actioned,
+        with_something_to_do=sum(1 for item in items if item.has_something_to_do),
     )
 
 
@@ -209,8 +233,16 @@ async def org_statement(
     """
     first_seen = await _first_visible(session, ctx, now, quarter)
     versions = await _visible_versions(session, ctx, now, list(first_seen))
+    at = _as_of(quarter, now)
+    own_scope = visible_objects(ctx, at)
     items = [
-        item_lead(stix_id, name, first, versions.get(stix_id, ()))
+        item_lead(
+            stix_id,
+            name,
+            first,
+            versions.get(stix_id, ()),
+            something_to_do=await _something_to_do(session, own_scope, stix_id, at=at),
+        )
         for stix_id, (first, name) in sorted(first_seen.items(), key=lambda kv: kv[1][0])
     ]
     actioned = await own_actioned_count(session, ctx, list(first_seen), _ACTIONED)
@@ -280,18 +312,76 @@ async def sector_median(
     """
     first_distributed = await _first_distributed(session, quarter, now)
     versions = await _distributed_versions(session, list(first_distributed), now)
+    at = _as_of(quarter, now)
+    released = _released_objects(at)
     items = [
-        item_lead(stix_id, stix_id, first, versions.get(stix_id, ()))
+        item_lead(
+            stix_id,
+            stix_id,
+            first,
+            versions.get(stix_id, ()),
+            something_to_do=await _something_to_do(session, released, stix_id, at=at),
+        )
         for stix_id, first in first_distributed.items()
     ]
     nvd = [item.nvd_lead_days for item in items if item.nvd_lead_days is not None]
     kev = [item.kev_lead_days for item in items if item.kev_lead_days is not None]
+    with_something_to_do = sum(1 for item in items if item.has_something_to_do)
     return SectorMedian(
         quarter=str(quarter),
         median_days_ahead_of_nvd=_withheld_median(nvd),
         median_days_ahead_of_kev=_withheld_median(kev),
-        compared_with_nvd=len(nvd) if len(nvd) >= K_ANONYMITY else None,
-        compared_with_kev=len(kev) if len(kev) >= K_ANONYMITY else None,
+        compared_with_nvd=_withheld_count(len(nvd)),
+        compared_with_kev=_withheld_count(len(kev)),
+        advisories=_withheld_count(len(items)),
+        with_something_to_do=(
+            with_something_to_do if _withheld_count(len(items)) is not None else None
+        ),
+    )
+
+
+async def _something_to_do(
+    session: AsyncSession, scope: Select[Any], stix_id: str, *, at: dt.datetime
+) -> bool:
+    """Whether the page for ``stix_id``, read over ``scope`` at ``at``, said what to do.
+
+    A vulnerability the scope does not hold at ``at`` (its submission was
+    withdrawn since) had no page to answer from, so it counts as not answered
+    rather than failing the whole statement.
+    """
+    try:
+        readiness = await readiness_in(session, scope, stix_id, now=at)
+    except VulnerabilityNotVisibleError:
+        return False
+    return has_something_to_do(readiness)
+
+
+def _withheld_count(count: int) -> int | None:
+    """A count shown only at K or more: below it, the count is itself the disclosure."""
+    return count if count >= K_ANONYMITY else None
+
+
+def _as_of(quarter: Quarter, now: dt.datetime) -> dt.datetime:
+    """When a quarter's readiness is judged: its end, or now while it is running."""
+    return min(now, quarter.end)
+
+
+def _released_objects(at: dt.datetime) -> Select[Any]:
+    """Every object released to anyone by ``at``, outside sandboxes: the sector's scope.
+
+    A fix still under embargo is not yet something a member can do, so the
+    sector's readiness is read over what had reached members, as of ``at``.
+    """
+    return (
+        select(StixObject)
+        .join(Submission, Submission.id == StixObject.submission_id)
+        .join(Distribution, Distribution.stix_object_id == StixObject.id)
+        .join(Circle, Circle.id == Distribution.circle_id)
+        .where(
+            Submission.state.in_(tuple(VISIBLE_SUBMISSION_STATES)),
+            Circle.is_sandbox.is_(False),
+            Distribution.date_added <= at,
+        )
     )
 
 

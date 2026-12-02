@@ -18,7 +18,7 @@ The longer statement of the goal: AIVS is the platform an ISAC runs to manage in
 - **lead time versus NVD and CISA KEV**: how much earlier members knew. The plan calls this "the dues number".
 - **share of advisories with something to do**: how often the page answers "what do we do".
 
-Lead time is computed: each firm sees its own, and the ISAC a sector median withheld below k (`GET /api/v1/lead-time/sector`). Supporting measures are analyst minutes per advisory, contributions per member (including breadth and repeat rate), the telemetry-back rate, and evidence packs produced. None of these supporting measures is collected yet.
+Both are computed: each firm sees its own in its quarterly statement, and the ISAC sector figures withheld below k (`GET /api/v1/lead-time/sector`; "something to do" is readiness not `none`, SF-109). Supporting measures are analyst minutes per advisory, contributions per member (including breadth and repeat rate), the telemetry-back rate, and evidence packs produced. None of these supporting measures is collected yet.
 
 **Who it serves**
 
@@ -190,7 +190,7 @@ Each condition says how to check it and which VEX justification applies if it do
 
 **Evidence and lead time.**
 - **Member evidence pack:** content-hashed, per vulnerability, showing what reached the firm, when, its receipts, and its posture.
-- **Lead-time statement:** each firm sees how early it knew compared with NVD and KEV. The ISAC sees only a sector median, withheld below k.
+- **Lead-time statement:** each firm sees how early it knew compared with NVD and KEV, and how many of those pages said what to do. The ISAC sees only sector figures, withheld below k.
 
 **Email to draft.** A member's person may email a finding to the ISAC's intake mailbox. The mailbox is pulled over verified TLS, never listened on. A message from a registered person, at an address in one of the firm's recorded mail domains, becomes a draft for that firm, and nothing moves until a person submits it in the portal, where the first pass reads it. Refused messages get no reply.
 
@@ -382,4 +382,4 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 1. **The coordinated embargo release is not built.** The `coordinated` embargo policy is documented as advisory in both extension schemas: the server never releases on a vendor's acknowledgement. Building that release, or refusing the value at ingest, is a plan item.
 2. **A member auditor cannot be created yet.** The role is enforced, but operators are created only from the host for the ISAC or by SSO's first sign-in, always as an analyst (threat model R21).
 3. **The extension schema URLs are placeholders.** They name `schemas.aivs.example` until the project's permanent schema domain is chosen, which must happen before the first production instance (threat model R55).
-4. **Nothing is proved at production scale.** The performance and recovery figures are targets without tests (`non-functional-requirements.md`, "Targets"), and the second headline measure, the share of advisories with something to do, is not computed yet.
+4. **Nothing is proved at production scale.** The performance and recovery figures are targets without tests (`non-functional-requirements.md`, "Targets").

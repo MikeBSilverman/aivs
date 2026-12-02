@@ -390,8 +390,9 @@ caller, through the same policy clause as TAXII, and writes them out
 | Plant a spreadsheet formula, or markup, in an indicator or a course of action, to run on the member's analyst. | The pack writes any cell a spreadsheet would run as a formula as text; the guided page escapes every value; both say who stands behind each item (SF-29). |
 | Get a proposed rule, still in review, into a member's hands. | Packs and pages read distributed content only. The ISAC's reviewers see it in the review queue, not in a pack (SF-29). |
 | Keep blocking an address long after it changed hands. | An indicator past its `valid_until`, or with none, is left out of the pack and the guided page; TAXII still serves it with the date, for a consumer to decide (SF-46). |
+| Learn from one's own "something to do" count that a fix exists in a circle one is not in. | A firm's count is read through its own visibility, as readiness is (SF-8, SF-109). |
 | A member, or the ISAC, reads another firm's lead-time statement, or walks organisation ids to find which are members. | A statement answers its own organisation only; everyone else, the ISAC included, gets the same 404 a made-up id gets (SF-70). |
-| The ISAC ranks firms by how fast they act. | What a firm actioned is in its own statement only. The ISAC's sector median is computed from distribution dates, which no member's behaviour enters, and is withheld below k items so a quiet quarter does not become one vulnerability's timing. |
+| The ISAC ranks firms by how fast they act. | What a firm actioned is in its own statement only. The ISAC's sector median is computed from distribution dates, which no member's behaviour enters, and is withheld below k items so a quiet quarter does not become one vulnerability's timing. The sector's "something to do" count is read over released content only and withheld with it (SF-109). |
 | Use the stored reading preference to see more. | It picks a rendering of what the caller may already read and nothing else; the authorization matrix runs every session principal with it set to the fullest depth. |
 
 **What this does not stop.** A pack or a printout, once taken, is beyond

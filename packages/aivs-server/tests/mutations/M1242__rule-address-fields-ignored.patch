@@ -1,0 +1,18 @@
+Mutation M1242: a rule naming a domain only in an address field gets the two-year limit
+Re-applies: R52's first option read narrowly: address literals only, so a domain in a DNS or host field is missed
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[sigma-dns-list]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[snort-http-host]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[suricata-tls-sni]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[kql-url-list]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[spl-domain-in]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -168,4 +168,4 @@ def rule_names_an_address(pattern_type: str, rule: str) -> bool:
+     address_field = _ADDRESS_FIELDS.get(pattern_type)
+     if address_field is None:
+         return False
+-    return _names_an_ip(rule) or _names_a_url(rule) or address_field(rule)
++    return _names_an_ip(rule) or _names_a_url(rule)

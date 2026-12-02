@@ -1,0 +1,17 @@
+Mutation M1245: an address written with regex-escaped dots is missed
+Re-applies: an IP scan over the rule text as written, so 198\.51\.100\.7 in a regex reads as no address
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_escaped_dots_still_name_the_address
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -109,7 +109,7 @@ _IDS_HOST_BUFFER: Final[re.Pattern[str]] = re.compile(
+ 
+ 
+ def _names_an_ip(text: str) -> bool:
+-    unescaped = text.replace("\\.", ".")
++    unescaped = text
+     for candidate in (
+         *_IPV4_CANDIDATE.findall(unescaped),
+         *_IPV6_CANDIDATE.findall(unescaped),

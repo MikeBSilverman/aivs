@@ -1,0 +1,21 @@
+Mutation M1241: a rule in another pattern language that names an address gets the two-year limit
+Re-applies: _lifetime_limit before Q50, judging STIX patterns only (threat model R52)
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[sigma-destination-host]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[snort-header-address]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[suricata-dns-query]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[kql-remote-ip]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[spl-dest-ip]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
+@@ -188,7 +188,7 @@ def _names_an_address(pattern_type: object, pattern: object) -> bool:
+         return False
+     if pattern_type == "stix":
+         return _NETWORK_OBSERVABLE.search(pattern) is not None
+-    return rule_names_an_address(pattern_type, pattern)
++    return False
+ 
+ 
+ def _timestamp(obj: Mapping[str, Any], field: str) -> dt.datetime:

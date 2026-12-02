@@ -1,0 +1,17 @@
+Mutation M1243: a rule bound to 0.0.0.0 or :: is taken to name an address
+Re-applies: an address check that accepts every parseable literal, including the unspecified address that means any host
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_no_address_keeps_two_years[snort-any-destination]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -125,7 +125,7 @@ def _is_an_address(candidate: str) -> bool:
+     except ValueError:
+         return False
+     # 0.0.0.0 and :: name no host: a bind-anywhere or "any" in a rule's text.
+-    return not network.network_address.is_unspecified
++    return True
+ 
+ 
+ def _names_a_url(text: str) -> bool:

@@ -6,9 +6,9 @@ Expect red: packages/aivs-schemas/tests/test_extension_2_0.py::test_an_address_i
 diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
 --- a/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
 +++ b/packages/aivs-schemas/src/aivs_schemas/extension/policy.py
-@@ -121,7 +121,7 @@
-         and _NETWORK_OBSERVABLE.search(pattern) is not None
-     )
+@@ -177,7 +177,7 @@ def _indicator(obj: Mapping[str, Any]) -> None:
+ def _lifetime_limit(obj: Mapping[str, Any]) -> tuple[dt.timedelta, str]:
+     names_an_address = _names_an_address(obj.get("pattern_type"), obj.get("pattern"))
      if names_an_address:
 -        return NETWORK_INDICATOR_LIFETIME, "network-address"
 +        return MAX_INDICATOR_LIFETIME, "network-address"

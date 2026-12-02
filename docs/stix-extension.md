@@ -763,9 +763,15 @@ The extension adds `telemetry_sources` (the log sources the pattern needs) and
 - carry `valid_from` and `valid_until`, with `valid_until` later. STIX makes
   `valid_until` optional; AIVS requires it, because an indicator with no end
   is blocked by members for years after the address changes hands (SF-46);
-- expire within **90 days** if it is a STIX pattern naming a network address
-  (`ipv4-addr`, `ipv6-addr`, `domain-name`, `url`), and within **two years**
-  otherwise (hashes, rules).
+- expire within **90 days** if it names a network address, and within **two
+  years** otherwise (hashes, behavioural rules). A STIX pattern names one by
+  observable type (`ipv4-addr`, `ipv6-addr`, `domain-name`, `url`,
+  `network-traffic`). A Sigma, Snort, Suricata, KQL or SPL rule names one by
+  an IP literal, a URL with a host, or a field that language uses for an
+  address or host name (`aivs_schemas/extension/rule_addresses.py` lists
+  them). The whole rule is read, title and comments included: a false hit
+  costs the shorter expiry, a miss keeps an address on block lists for two
+  years. YARA and PCRE rules are not judged.
 
 These are type rules rather than extension rules on purpose. A rule that
 applied only when the extension was present could be avoided by leaving the

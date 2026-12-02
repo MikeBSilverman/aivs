@@ -1,0 +1,16 @@
+Mutation M1244: the logging machine's Hostname counts as a Sigma address field
+Re-applies: a Sigma field list that reads Hostname as a remote host, which in Windows logs names the machine the event came from
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_no_address_keeps_two_years[sigma-process-host-and-version]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -59,6 +59,7 @@ _URL_WITH_HOST: Final[re.Pattern[str]] = re.compile(
+ _SIGMA_ADDRESS_FIELDS: Final[frozenset[str]] = frozenset(
+     {
+         "destinationhostname",
++        "hostname",
+         "destinationip",
+         "sourcehostname",
+         "sourceip",

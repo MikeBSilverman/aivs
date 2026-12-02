@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final
 
 from aivs_schemas.extension.errors import ObjectPolicyError
+from aivs_schemas.extension.rule_addresses import rule_names_an_address
 
 __all__ = [
     "DOCUMENT_REFERENCE_SOURCE",
@@ -174,15 +175,20 @@ def _indicator(obj: Mapping[str, Any]) -> None:
 
 
 def _lifetime_limit(obj: Mapping[str, Any]) -> tuple[dt.timedelta, str]:
-    pattern = obj.get("pattern")
-    names_an_address = (
-        obj.get("pattern_type") == "stix"
-        and isinstance(pattern, str)
-        and _NETWORK_OBSERVABLE.search(pattern) is not None
-    )
+    names_an_address = _names_an_address(obj.get("pattern_type"), obj.get("pattern"))
     if names_an_address:
         return NETWORK_INDICATOR_LIFETIME, "network-address"
     return MAX_INDICATOR_LIFETIME, "hash and rule"
+
+
+def _names_an_address(pattern_type: object, pattern: object) -> bool:
+    """A STIX pattern by its observable types; a rule in another language by
+    its literals and address fields (Q50: the limit applies whatever the format)."""
+    if not isinstance(pattern_type, str) or not isinstance(pattern, str):
+        return False
+    if pattern_type == "stix":
+        return _NETWORK_OBSERVABLE.search(pattern) is not None
+    return rule_names_an_address(pattern_type, pattern)
 
 
 def _timestamp(obj: Mapping[str, Any], field: str) -> dt.datetime:

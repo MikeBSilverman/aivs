@@ -7,11 +7,13 @@ Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_the_polic
 diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
 --- a/packages/aivs-server/src/aivs_server/db/row_security.py
 +++ b/packages/aivs-server/src/aivs_server/db/row_security.py
-@@ -218,7 +218,6 @@ _MEMBERSHIP_COVERS = """
-         SELECT 1 FROM public.circle_memberships membership
-         WHERE membership.circle_id = {circle}
-           AND membership.org_id = (SELECT aivs_guard.acting_org())
--          AND {date_added} <= now()
-           AND {date_added} >= membership.joined_at
-           AND (membership.left_at IS NULL OR {date_added} < membership.left_at)
-     )"""
+@@ -232,8 +232,7 @@ _ALL_FUNCTIONS: Final[tuple[str, ...]] = (*MEMBER_FUNCTIONS, *STAFF_FUNCTIONS)
+ #: lookup in ``circle_memberships`` it cost an index scan per row, and search,
+ #: which reads every visible row, took four times as long.
+ _DISTRIBUTION_VISIBLE = """(
+-    distributions.date_added <= now()
+-    AND distributions.date_added <@ (
++    distributions.date_added <@ (
+         (SELECT aivs_guard.acting_memberships()) ->> distributions.circle_id::text
+     )::tstzmultirange
+ )"""

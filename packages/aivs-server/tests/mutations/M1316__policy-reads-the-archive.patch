@@ -1,5 +1,5 @@
 Mutation M1316: the policy admits content shared before the firm joined
-Re-applies: the membership interval's start left out, as visible_content_clause first was
+Re-applies: the policy asking only whether the firm is in the circle, as visible_content_clause first did
 
 Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_firm_reads_its_circles_released_content_and_its_own_drafts
 Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_the_policy_admits_exactly_what_the_application_shows_plus_own_filings
@@ -7,11 +7,14 @@ Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_the_polic
 diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
 --- a/packages/aivs-server/src/aivs_server/db/row_security.py
 +++ b/packages/aivs-server/src/aivs_server/db/row_security.py
-@@ -219,7 +219,6 @@ _MEMBERSHIP_COVERS = """
-         WHERE membership.circle_id = {circle}
-           AND membership.org_id = (SELECT aivs_guard.acting_org())
-           AND {date_added} <= now()
--          AND {date_added} >= membership.joined_at
-           AND (membership.left_at IS NULL OR {date_added} < membership.left_at)
-     )"""
+@@ -233,9 +233,7 @@ _ALL_FUNCTIONS: Final[tuple[str, ...]] = (*MEMBER_FUNCTIONS, *STAFF_FUNCTIONS)
+ #: which reads every visible row, took four times as long.
+ _DISTRIBUTION_VISIBLE = """(
+     distributions.date_added <= now()
+-    AND distributions.date_added <@ (
+-        (SELECT aivs_guard.acting_memberships()) ->> distributions.circle_id::text
+-    )::tstzmultirange
++    AND (SELECT aivs_guard.acting_memberships()) ? distributions.circle_id::text
+ )"""
  
+ #: An object is readable where one of its distributions is. The subquery reads

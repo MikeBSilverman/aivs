@@ -699,6 +699,7 @@ def test_the_migrated_schema_keeps_a_proposal_a_proposal(
 _GUARD_FUNCTIONS = (
     "aivs_guard.acting_org()",
     "aivs_guard.own_submissions()",
+    "aivs_guard.acting_memberships()",
     "aivs_guard.claim_signing_key()",
 )
 

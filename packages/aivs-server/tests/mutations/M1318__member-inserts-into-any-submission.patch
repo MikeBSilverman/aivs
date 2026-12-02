@@ -6,8 +6,8 @@ Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_firm_ca
 diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
 --- a/packages/aivs-server/src/aivs_server/db/row_security.py
 +++ b/packages/aivs-server/src/aivs_server/db/row_security.py
-@@ -266,7 +266,7 @@ def member_policy_statements(role: str) -> list[str]:
-         f"USING ({object_visible} OR {_OWN})",
+@@ -272,7 +272,7 @@ def member_policy_statements(role: str) -> list[str]:
+         f"USING ({_OBJECT_REACHED} OR {_OWN})",
          "DROP POLICY IF EXISTS aivs_member_insert ON public.stix_objects",
          f"CREATE POLICY aivs_member_insert ON public.stix_objects FOR INSERT TO {member} "
 -        f"WITH CHECK ({_OWN})",

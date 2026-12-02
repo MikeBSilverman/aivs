@@ -23,7 +23,7 @@ its intervals, released, or the firm's own filing. The application's clause
 the ceiling, the pause and the submission state; ``tests/unit/test_row_security.py``
 pins the two together on the circle and interval rule.
 
-The functions are written in a migration (``8e1f4c2a7d93``) and, for the
+The functions are written in migrations (``8e1f4c2a7d93``, ``b7d2e9f04c31``) and, for the
 suite's schema, from :data:`GUARD_FUNCTIONS`; a migration test holds the two
 equal. The policies name roles, which only a deployment knows, so they are
 (re)made by the grants step after every upgrade (``db.grants``), from
@@ -194,6 +194,19 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 $$
 """,
     """
+CREATE OR REPLACE FUNCTION aivs_guard.acting_memberships() RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+    SELECT coalesce(jsonb_object_agg(held.circle_id::text, held.intervals::text), '{}'::jsonb)
+    FROM (
+        SELECT membership.circle_id,
+               range_agg(tstzrange(membership.joined_at, membership.left_at, '[)')) AS intervals
+        FROM public.circle_memberships membership
+        WHERE membership.org_id = aivs_guard.acting_org()
+        GROUP BY membership.circle_id
+    ) held
+$$
+""",
+    """
 CREATE OR REPLACE FUNCTION aivs_guard.claim_signing_key() RETURNS bytea
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
     SELECT key FROM aivs_guard.claim_key WHERE id = 1
@@ -206,30 +219,31 @@ $$
 MEMBER_FUNCTIONS: Final[tuple[str, ...]] = (
     "aivs_guard.acting_org()",
     "aivs_guard.own_submissions()",
+    "aivs_guard.acting_memberships()",
 )
 STAFF_FUNCTIONS: Final[tuple[str, ...]] = ("aivs_guard.claim_signing_key()",)
 _ALL_FUNCTIONS: Final[tuple[str, ...]] = (*MEMBER_FUNCTIONS, *STAFF_FUNCTIONS)
 
-#: Within one of the acting organisation's membership intervals of the row's
-#: circle, and released. The rule of ``policy.visible_content_clause``'s
+#: Released, and inside one of the acting organisation's membership intervals
+#: of the row's circle: the rule of ``policy.visible_content_clause``'s
 #: conditions 1 to 3, written once more in SQL; the pin test holds them equal.
-_MEMBERSHIP_COVERS = """
-    EXISTS (
-        SELECT 1 FROM public.circle_memberships membership
-        WHERE membership.circle_id = {circle}
-          AND membership.org_id = (SELECT aivs_guard.acting_org())
-          AND {date_added} <= now()
-          AND {date_added} >= membership.joined_at
-          AND (membership.left_at IS NULL OR {date_added} < membership.left_at)
-    )"""
+#: The intervals arrive once per query, as a map from circle to multirange
+#: (``acting_memberships()``), so a row costs an in-memory test. Written as a
+#: lookup in ``circle_memberships`` it cost an index scan per row, and search,
+#: which reads every visible row, took four times as long.
+_DISTRIBUTION_VISIBLE = """(
+    distributions.date_added <= now()
+    AND distributions.date_added <@ (
+        (SELECT aivs_guard.acting_memberships()) ->> distributions.circle_id::text
+    )::tstzmultirange
+)"""
 
-
-#: An object is readable where one of its distributions is.
-_OBJECT_REACHED = """
-    EXISTS (
-        SELECT 1 FROM public.distributions reached
-        WHERE reached.stix_object_id = stix_objects.id AND {covers}
-    )"""
+#: An object is readable where one of its distributions is. The subquery reads
+#: ``distributions`` under that table's own policy, so the membership rule is
+#: applied there, once, and not repeated here.
+_OBJECT_REACHED = """EXISTS (
+    SELECT 1 FROM public.distributions reached WHERE reached.stix_object_id = stix_objects.id
+)"""
 
 #: The acting organisation's own filings. A set the planner computes once per
 #: query and hashes, so a row costs a lookup: a function asked per row would
@@ -245,14 +259,6 @@ def _quoted(role: str) -> str:
 def member_policy_statements(role: str) -> list[str]:
     """The member login's policies, replacing any made by an earlier run."""
     member = _quoted(role)
-    distribution_visible = _MEMBERSHIP_COVERS.format(
-        circle="distributions.circle_id", date_added="distributions.date_added"
-    )
-    object_visible = _OBJECT_REACHED.format(
-        covers=_MEMBERSHIP_COVERS.format(
-            circle="reached.circle_id", date_added="reached.date_added"
-        )
-    )
     return [
         # Functions are callable by PUBLIC when made; the migration revokes
         # that, and so does every run of this step, so a function replaced by
@@ -260,10 +266,10 @@ def member_policy_statements(role: str) -> list[str]:
         *(f"REVOKE ALL ON FUNCTION {function} FROM PUBLIC" for function in _ALL_FUNCTIONS),
         "DROP POLICY IF EXISTS aivs_member_read ON public.distributions",
         f"CREATE POLICY aivs_member_read ON public.distributions FOR SELECT TO {member} "
-        f"USING ({distribution_visible} OR {_OWN})",
+        f"USING ({_DISTRIBUTION_VISIBLE} OR {_OWN})",
         "DROP POLICY IF EXISTS aivs_member_read ON public.stix_objects",
         f"CREATE POLICY aivs_member_read ON public.stix_objects FOR SELECT TO {member} "
-        f"USING ({object_visible} OR {_OWN})",
+        f"USING ({_OBJECT_REACHED} OR {_OWN})",
         "DROP POLICY IF EXISTS aivs_member_insert ON public.stix_objects",
         f"CREATE POLICY aivs_member_insert ON public.stix_objects FOR INSERT TO {member} "
         f"WITH CHECK ({_OWN})",

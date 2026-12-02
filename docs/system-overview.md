@@ -1,6 +1,6 @@
 # AIVS: goals, tenets and how it works
 
-Status: summary as of 2026-12-01 (code at 1766f4c); the plan and docs/ are authoritative.
+Status: summary as of 2026-12-02 (code at 4cc2678); docs/ are authoritative.
 
 ---
 
@@ -194,7 +194,7 @@ Each condition says how to check it and which VEX justification applies if it do
 
 **Email to draft.** A member's person may email a finding to the ISAC's intake mailbox. The mailbox is pulled over verified TLS, never listened on. A message from a registered person, at an address in one of the firm's recorded mail domains, becomes a draft for that firm, and nothing moves until a person submits it in the portal, where the first pass reads it. Refused messages get no reply.
 
-**Text documents.** Advisories and RFI responses are written as plain-text documents with immutable versions and comments, each sealed under the document's own key. A document's owner shares it by grant (an organisation or a person, view or edit, with an expiry), naming only firms it shares an active circle with, found by the firm's sharing code or a picker as the deployment chooses. Finishing a document closes every outside grant and files a STIX `report` through the ordinary pipeline; from then on whoever may read the report may read the body.
+**Text documents.** Advisories and RFI responses are written as plain-text documents with immutable versions and comments, each sealed under the document's own key. A document's owner shares it by grant (an organisation or a person, view or edit, with an expiry), naming only firms it shares an active circle with, found by the firm's sharing code or a picker as the deployment chooses. Finishing a document closes every outside grant and files a STIX `report` through the ordinary pipeline; from then on whoever may read the report may read the body. Comments name their author only as far as the reader may already know who holds the document: the owner's editors see every firm and person, other readers see the owner and themselves by name and any other firm as a per-document "Reader N" (SF-106).
 
 **Search.** Members search the content they may read and nothing else: only each object's latest visible version, revoked objects skipped, with no totals, ranking or snippets that could describe what they cannot see.
 
@@ -344,6 +344,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 | G | The repository is public on GitHub, done ahead of its place in the order |
 | I | Text documents with immutable sealed versions, comments, document-only grants with expiry and sharing codes; finishing files a STIX `report`; versioned amendments (409 when stale) and proposals on received objects |
 | — | Search over what the caller may read (SF-11) |
+| — | The STIX extension definitions served for members' TIPs to import (SF-107; schema URLs still placeholders, R55); the 90-day address rule applied to Sigma, Snort, Suricata, KQL and SPL rules as well as STIX patterns (SF-46) |
 
 **Remaining, in order**
 
@@ -380,3 +381,5 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 
 1. **The coordinated embargo release is not built.** The `coordinated` embargo policy is documented as advisory in both extension schemas: the server never releases on a vendor's acknowledgement. Building that release, or refusing the value at ingest, is a plan item.
 2. **A member auditor cannot be created yet.** The role is enforced, but operators are created only from the host for the ISAC or by SSO's first sign-in, always as an analyst (threat model R21).
+3. **The extension schema URLs are placeholders.** They name `schemas.aivs.example` until the project's permanent schema domain is chosen, which must happen before the first production instance (threat model R55).
+4. **Nothing is proved at production scale.** The performance and recovery figures are targets without tests (`non-functional-requirements.md`, "Targets"), and the second headline measure, the share of advisories with something to do, is not computed yet.

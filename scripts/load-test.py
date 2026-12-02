@@ -352,7 +352,13 @@ async def _member_context(session: AsyncSession) -> tuple[AuthContext, uuid.UUID
 
 
 async def bench(database_url: str) -> None:
-    engine = create_async_engine(database_url, pool_size=4)
+    # The application's planning rule (db.engine): without it the bench would
+    # time the generic plan a prepared statement falls back to.
+    engine = create_async_engine(
+        database_url,
+        pool_size=4,
+        connect_args={"options": "-c plan_cache_mode=force_custom_plan"},
+    )
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
     async with factory() as session:
         ctx, circle_id = await _member_context(session)

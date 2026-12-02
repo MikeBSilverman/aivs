@@ -1,0 +1,18 @@
+Mutation M1300: a prepared statement may fall back to a generic plan
+Re-applies: the engines' connection options before NFR-P5, without plan_cache_mode
+
+Expect red: packages/aivs-server/tests/unit/test_query_planning.py::test_both_logins_plan_each_query_with_its_values
+
+diff --git a/packages/aivs-server/src/aivs_server/db/engine.py b/packages/aivs-server/src/aivs_server/db/engine.py
+--- a/packages/aivs-server/src/aivs_server/db/engine.py
++++ b/packages/aivs-server/src/aivs_server/db/engine.py
+@@ -65,8 +65,7 @@ _member_sessionmaker: async_sessionmaker[AsyncSession] | None = None
+ _CONNECT_OPTIONS_TEMPLATE: Final[str] = (
+     "-c statement_timeout={statement_timeout_ms} "
+     "-c idle_in_transaction_session_timeout={idle_timeout_ms} "
+-    "-c lock_timeout={lock_timeout_ms} "
+-    "-c plan_cache_mode=force_custom_plan"
++    "-c lock_timeout={lock_timeout_ms}"
+ )
+ 
+ 

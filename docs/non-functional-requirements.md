@@ -41,6 +41,7 @@ pinned today and names the phase that extends it.
 | NFR-T2 | The Python runtime the container image is built from resolves reproducibly from the lockfile: two builds of the same commit, each from scratch, give byte-identical CycloneDX SBOMs (CLAUDE.md section 2, SBOM). The image's OS layer is scanned separately and is not claimed here. | `e2e/test_sbom_reproducible.py` | — |
 | NFR-A1 | A restore from the nightly full dump (`pg_dump -Fc`, runbook section 6) brings back the record exactly: the audit log row for row and in order, its deny triggers, the application roles' grants (re-applied by the migration step), sessions, and sealed secrets that open under the configured key. So a total loss of the host loses at most what was committed since the last dump: 24 hours at the nightly cadence; an ISAC that needs less adds WAL archiving. | `e2e/test_recovery.py` | — |
 | NFR-A4 | A restart of the application container loses no accepted request and no scheduled release: every write answered 201 around the restart is there afterwards (anything else was refused to its caller), and an embargo due during the restart is visible on its time (NFR-A3 covers the sweeper). | `e2e/test_recovery.py` | — |
+| NFR-P5 | Every application connection, on both database logins, plans each query with its own values (`plan_cache_mode = force_custom_plan`), so a statement psycopg has prepared never falls back to a generic plan. Without it the load fixture measured a member's TAXII page a month behind at 3 ms for the first ten executions on a connection and 640 ms from the eleventh. | `unit/test_query_planning.py` | — |
 
 ## Where each kind of requirement is measured
 
@@ -75,6 +76,24 @@ The performance and recovery figures were written on 2026-12-01, when the
 build plan's own figures were no longer available, and confirmed by the owner
 the same day (Mike, 2026-12-01). An ISAC that needs a recovery point under 24
 hours adds WAL archiving (NFR-A1); the figure changes only if a pilot asks.
+
+**Measured once, 2026-12-02.** `scripts/load-test.py` seeded NFR-P1's full
+three-year volume (250 organisations, 15,000 vulnerabilities, 150,000 objects,
+300,000 distribution rows) and timed the service functions the routes call, with
+the application's custom planning (NFR-P5). Database work only, no HTTP or TLS;
+on a 16-core, 15 GB development host, not the target hardware.
+
+| Measure | p50 | p99 | Target |
+| --- | --- | --- | --- |
+| TAXII page, five-minute poll | 1.2 ms | 2.7 ms | NFR-P2: 500 ms |
+| TAXII page, a month behind | 3.0 ms | 5.4 ms | NFR-P2: 500 ms |
+| TAXII page, first poll from the beginning | 2.6 ms | 10.7 ms | NFR-P2: 500 ms |
+| Distribution of 10 objects to 250 members, committed | 17.4 ms | 26.7 ms | NFR-P3: 2 s |
+| Search | 378 ms | 412 ms (p95 398 ms) | NFR-P4: 1 s at p95 |
+
+Before NFR-P5, the month-behind page measured 640 ms from a connection's
+eleventh execution on, missing NFR-P2. The rows below stay targets until the
+run is repeated on a schedule (weekly in CI, as planned) on the target hardware.
 
 | Id | Target | How it will be proved | Status |
 | --- | --- | --- | --- |

@@ -56,10 +56,17 @@ _member_engine: AsyncEngine | None = None
 _member_sessionmaker: async_sessionmaker[AsyncSession] | None = None
 
 #: Applied to every connection as it is checked out of the pool.
+#: ``plan_cache_mode``: psycopg prepares a statement on the server after a few
+#: executions, and PostgreSQL then may switch a prepared statement to a generic
+#: plan that ignores the values. For a member's poll that plan cannot see which
+#: circle or which date it is asked about: the load fixture measured a TAXII page
+#: a month behind at 3 ms for the first ten executions on a connection and 640 ms
+#: from the eleventh on (NFR-P5). Every query here is selective on its values.
 _CONNECT_OPTIONS_TEMPLATE: Final[str] = (
     "-c statement_timeout={statement_timeout_ms} "
     "-c idle_in_transaction_session_timeout={idle_timeout_ms} "
-    "-c lock_timeout={lock_timeout_ms}"
+    "-c lock_timeout={lock_timeout_ms} "
+    "-c plan_cache_mode=force_custom_plan"
 )
 
 

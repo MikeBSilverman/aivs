@@ -357,7 +357,12 @@ proof stops proving what it names while still applying cleanly:
 
 **Never change a tree while a verification job runs on it.** The result then
 describes neither the old tree nor the new one. Stop the job, change the
-tree, and start the job again from the new commit.
+tree, and start the job again from the new commit. Run verification in a worktree
+kept for it and checked out at the commit under test, never the one you are
+editing: a chain whose gates ran in the working worktree was invalidated by an
+edit made while it ran (2026-12-02). And stop a background job by its own
+process id, not `pkill -f <pattern>`: the pattern also matches the shell
+running the `pkill`, which then kills itself and the command after it.
 
 **`caplog.text` is only the messages.** A test that asserts "no content in the
 logs" against `caplog.text` passes while content sits in a structured field
@@ -897,6 +902,17 @@ after the ISAC had suspended it, and wrote QUARANTINED over SUSPENDED. Every
 locked load passes `populate_existing=True`. And a test of a stale read must
 hold a reference to the first load: the identity map is weak, so an unreferenced
 object is collected and reloaded fresh, and the test passes against the bug.
+
+**A prepared statement may be planned once for every value.** psycopg
+prepares a statement on the server after a few executions, and PostgreSQL may
+then switch it to a generic plan that cannot see which circle or date it is
+asked about. A member's TAXII page went from 3 ms to 640 ms on a connection's
+eleventh execution, invisible to every test, which runs each query a few times.
+The engines set `plan_cache_mode = force_custom_plan` (NFR-P5); measure a query
+by running it more than ten times on one connection. Likewise, `ANALYZE` is
+transactional: run in a transaction that is never committed, its statistics are
+rolled back, and a bulk load or a `pg_restore` leaves the planner blind until it
+is run.
 
 **`autoflush=False`, so flush before you query what you just changed.** The
 sessionmaker disables autoflush deliberately. `activate_org` set a status and

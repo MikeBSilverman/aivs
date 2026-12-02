@@ -7,7 +7,7 @@ Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_ex
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -382,9 +382,7 @@ async def extend_embargo(
+@@ -399,9 +399,7 @@ async def extend_embargo(
      embargo.status = EmbargoStatus.EXTENDED
      # A held embargo goes back on its clock, and the sweeper checks it again:
      # coordinated if it names a vendor (a hold keeps the vendor), else a timer.

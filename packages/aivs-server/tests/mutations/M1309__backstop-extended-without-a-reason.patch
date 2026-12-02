@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_ex
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -344,11 +344,6 @@ async def extend_embargo(
+@@ -231,11 +231,6 @@ def _refuse_extension(
          # promise, exactly as withdrawal is after distribution.
          msg = "this embargo has already been released and cannot be reinstated"
          raise EmbargoError(msg)

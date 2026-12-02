@@ -155,6 +155,106 @@ async def record_embargo(
     return embargo
 
 
+async def _embargo_of(session: AsyncSession, submission_id: uuid.UUID) -> Embargo:
+    embargo = (
+        await session.execute(select(Embargo).where(Embargo.submission_id == submission_id))
+    ).scalar_one_or_none()
+    if embargo is None:
+        msg = "this submission is not under embargo"
+        raise EmbargoError(msg)
+    return embargo
+
+
+async def _move_future_rows(
+    session: AsyncSession, submission_id: uuid.UUID, *, after: dt.datetime, to: dt.datetime
+) -> None:
+    """Restamp this submission's rows later than ``after`` with ``to``; earlier rows stay."""
+    await session.execute(
+        update(Distribution)
+        .where(Distribution.submission_id == submission_id, Distribution.date_added > after)
+        .values(date_added=to)
+    )
+
+
+async def _refuse_content_that_no_longer_passes(
+    session: AsyncSession, key: AttributionKey, submission_id: uuid.UUID, *, now: dt.datetime
+) -> None:
+    problem = await release_problem(session, key, submission_id, now=now)
+    if problem is not None:
+        logger.warning(
+            "early release refused: the content no longer passes the rules distribution checked",
+            extra={"submission_id": str(submission_id), "reason": problem},
+        )
+        msg = f"not released: {problem}"
+        raise EmbargoError(msg)
+
+
+async def _record_early_release(
+    session: AsyncSession, ctx: AuthContext, embargo: Embargo, *, reason: str | None
+) -> None:
+    released_at = embargo.released_at
+    await record(
+        session,
+        action=AuditAction.EMBARGO_RELEASED,
+        ctx=ctx,
+        resource_type="submission",
+        resource_id=str(embargo.submission_id),
+        details={
+            "released_at": released_at.isoformat() if released_at else None,
+            "originally_due": embargo.release_at.isoformat() if embargo.release_at else None,
+            "early": True,
+            "reason": reason,
+        },
+    )
+
+
+def _extension_target(release_at: dt.datetime, now: dt.datetime) -> dt.datetime:
+    """The stamp an extension to ``release_at`` would give, refused unless it is in range."""
+    if release_at.tzinfo is None:
+        msg = "release_at must be timezone-aware"
+        raise EmbargoError(msg)
+    too_late = release_out_of_range(release_at)
+    if too_late is not None:
+        raise EmbargoError(too_late)
+    target = truncate_to_taxii_precision(release_at)
+    if target <= now:
+        msg = "an extension must be in the future"
+        raise EmbargoError(msg)
+    return target
+
+
+def _refuse_extension(
+    embargo: Embargo, target: dt.datetime, *, reason: str | None, now: dt.datetime
+) -> None:
+    if embargo.status in (EmbargoStatus.RELEASED, EmbargoStatus.LIFTED_EARLY):
+        # Members already hold it. Pretending otherwise would be a false
+        # promise, exactly as withdrawal is after distribution.
+        msg = "this embargo has already been released and cannot be reinstated"
+        raise EmbargoError(msg)
+    if embargo.vendor_org_id is not None and not reason:
+        # Q53: the backstop is what the vendor and the circles were told; moving
+        # it is an editor's decision that says why.
+        msg = "extending a coordinated embargo's backstop needs a reason"
+        raise EmbargoError(msg)
+    if embargo.release_at is not None and target < embargo.release_at:
+        msg = "an embargo can be extended but not shortened; release it early instead"
+        raise EmbargoError(msg)
+    if embargo.release_at is not None and embargo.release_at <= now:
+        # Status is bookkeeping the sweeper writes; visibility is
+        # `date_added <= now`, evaluated per read. Between the release moment
+        # passing and the sweeper's next pass -- up to
+        # embargo_sweep_interval_seconds, or indefinitely if the sweeper is
+        # erroring -- an elapsed embargo is still PENDING while its content is
+        # already being served. Testing only the status let an extension in that
+        # window move content members had already retrieved back into the
+        # future, which is the retraction this module says it will not offer.
+        msg = (
+            "this embargo's release time has already passed; members can "
+            "already read the content and it cannot be reinstated"
+        )
+        raise EmbargoError(msg)
+
+
 async def release_embargo_now(
     session: AsyncSession,
     ctx: AuthContext,
@@ -192,12 +292,7 @@ async def release_embargo_now(
     # its rows below a cursor issued in between.
     released_at = earliest_publication_instant(now)
 
-    embargo = (
-        await session.execute(select(Embargo).where(Embargo.submission_id == submission_id))
-    ).scalar_one_or_none()
-    if embargo is None:
-        msg = "this submission is not under embargo"
-        raise EmbargoError(msg)
+    embargo = await _embargo_of(session, submission_id)
     if embargo.status in (EmbargoStatus.RELEASED, EmbargoStatus.LIFTED_EARLY):
         msg = "this embargo has already been released"
         raise EmbargoError(msg)
@@ -206,42 +301,14 @@ async def release_embargo_now(
         # release_at. Recording an *early* release now would misstate when they
         # could, in the record that exists to say exactly that.
         return await _record_elapsed_release(session, ctx, embargo, reason=reason)
-    problem = await release_problem(session, key, submission_id, now=now)
-    if problem is not None:
-        logger.warning(
-            "early release refused: the content no longer passes the rules distribution checked",
-            extra={"submission_id": str(submission_id), "reason": problem},
-        )
-        msg = f"not released: {problem}"
-        raise EmbargoError(msg)
+    await _refuse_content_that_no_longer_passes(session, key, submission_id, now=now)
 
     # Only rows still in the future move; anything already visible keeps the
     # timestamp members have been polling against.
-    await session.execute(
-        update(Distribution)
-        .where(
-            Distribution.submission_id == submission_id,
-            Distribution.date_added > released_at,
-        )
-        .values(date_added=released_at)
-    )
-
+    await _move_future_rows(session, submission_id, after=released_at, to=released_at)
     embargo.status = EmbargoStatus.LIFTED_EARLY
     embargo.released_at = released_at
-
-    await record(
-        session,
-        action=AuditAction.EMBARGO_RELEASED,
-        ctx=ctx,
-        resource_type="submission",
-        resource_id=str(submission_id),
-        details={
-            "released_at": released_at.isoformat(),
-            "originally_due": embargo.release_at.isoformat() if embargo.release_at else None,
-            "early": True,
-            "reason": reason,
-        },
-    )
+    await _record_early_release(session, ctx, embargo, reason=reason)
     return embargo
 
 
@@ -321,62 +388,12 @@ async def extend_embargo(
     # future, and move it back there. See services.publication.
     locked_at = await hold_publication_lock(session, refuse_while_paused=False)
     now = now or locked_at
-    if release_at.tzinfo is None:
-        msg = "release_at must be timezone-aware"
-        raise EmbargoError(msg)
-    too_late = release_out_of_range(release_at)
-    if too_late is not None:
-        raise EmbargoError(too_late)
+    target = _extension_target(release_at, now)
+    embargo = await _embargo_of(session, submission_id)
+    _refuse_extension(embargo, target, reason=reason, now=now)
 
-    target = truncate_to_taxii_precision(release_at)
-    if target <= now:
-        msg = "an extension must be in the future"
-        raise EmbargoError(msg)
-
-    embargo = (
-        await session.execute(select(Embargo).where(Embargo.submission_id == submission_id))
-    ).scalar_one_or_none()
-    if embargo is None:
-        msg = "this submission is not under embargo"
-        raise EmbargoError(msg)
-    if embargo.status in (EmbargoStatus.RELEASED, EmbargoStatus.LIFTED_EARLY):
-        # Members already hold it. Pretending otherwise would be a false
-        # promise, exactly as withdrawal is after distribution.
-        msg = "this embargo has already been released and cannot be reinstated"
-        raise EmbargoError(msg)
-    if embargo.vendor_org_id is not None and not reason:
-        # Q53: the backstop is what the vendor and the circles were told; moving
-        # it is an editor's decision that says why.
-        msg = "extending a coordinated embargo's backstop needs a reason"
-        raise EmbargoError(msg)
-    if embargo.release_at is not None and target < embargo.release_at:
-        msg = "an embargo can be extended but not shortened; release it early instead"
-        raise EmbargoError(msg)
-    if embargo.release_at is not None and embargo.release_at <= now:
-        # Status is bookkeeping the sweeper writes; visibility is
-        # `date_added <= now`, evaluated per read. Between the release moment
-        # passing and the sweeper's next pass -- up to
-        # embargo_sweep_interval_seconds, or indefinitely if the sweeper is
-        # erroring -- an elapsed embargo is still PENDING while its content is
-        # already being served. Testing only the status let an extension in that
-        # window move content members had already retrieved back into the
-        # future, which is the retraction this module says it will not offer.
-        msg = (
-            "this embargo's release time has already passed; members can "
-            "already read the content and it cannot be reinstated"
-        )
-        raise EmbargoError(msg)
-
-    await session.execute(
-        update(Distribution)
-        .where(
-            Distribution.submission_id == submission_id,
-            # Never move a row that is already visible, whatever the status says.
-            Distribution.date_added > now,
-        )
-        .values(date_added=target)
-    )
-
+    # Never move a row that is already visible, whatever the status says.
+    await _move_future_rows(session, submission_id, after=now, to=target)
     previous = embargo.release_at
     embargo.release_at = target
     embargo.status = EmbargoStatus.EXTENDED

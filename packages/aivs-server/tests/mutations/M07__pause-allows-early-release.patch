@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_publication_guards.py::test_a_p
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -157,7 +157,7 @@ async def release_embargo_now(
+@@ -274,7 +274,7 @@ async def release_embargo_now(
      """
      # The lock first, and the clock is the database's, read under it: see
      # services.publication. ``now`` is injectable for tests only.

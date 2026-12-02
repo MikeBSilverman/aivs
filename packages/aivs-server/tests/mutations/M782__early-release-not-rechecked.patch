@@ -6,9 +6,9 @@ Expect red: packages/aivs-server/tests/unit/test_embargo_release_rechecks.py::te
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -194,7 +194,7 @@
-         # could, in the record that exists to say exactly that.
-         return await _record_elapsed_release(session, ctx, embargo, reason=reason)
+@@ -180,7 +180,7 @@ async def _refuse_content_that_no_longer_passes(
+     session: AsyncSession, key: AttributionKey, submission_id: uuid.UUID, *, now: dt.datetime
+ ) -> None:
      problem = await release_problem(session, key, submission_id, now=now)
 -    if problem is not None:
 +    if False:

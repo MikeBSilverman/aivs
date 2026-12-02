@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_one_clock.py::test_an_extension
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -272,8 +272,8 @@ async def extend_embargo(
+@@ -386,8 +386,8 @@ async def extend_embargo(
      # "already visible" tests below compare against it, and a replica whose
      # own clock lagged would find content members already hold still in the
      # future, and move it back there. See services.publication.
@@ -14,6 +14,6 @@ diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages
 -    now = now or locked_at
 +    await hold_publication_lock(session, refuse_while_paused=False)
 +    now = now or dt.datetime.now(dt.UTC)
-     if release_at.tzinfo is None:
-         msg = "release_at must be timezone-aware"
-         raise EmbargoError(msg)
+     target = _extension_target(release_at, now)
+     embargo = await _embargo_of(session, submission_id)
+     _refuse_extension(embargo, target, reason=reason, now=now)

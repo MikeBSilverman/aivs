@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_embargo_release_rechecks.py::te
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -398,7 +398,11 @@
+@@ -466,7 +466,11 @@ async def sweep_due_embargoes(
      locked_at = await hold_publication_lock(session, refuse_while_paused=False)
      now = now or locked_at
  

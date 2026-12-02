@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_embargo_release_rechecks.py::te
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -432,7 +432,7 @@ async def _hold(session: AsyncSession, embargo: Embargo, *, problem: str, now: d
+@@ -515,7 +515,7 @@ async def _hold(session: AsyncSession, embargo: Embargo, *, problem: str, now: d
      await session.execute(
          update(Distribution)
          .where(Distribution.submission_id == embargo.submission_id, Distribution.date_added > now)

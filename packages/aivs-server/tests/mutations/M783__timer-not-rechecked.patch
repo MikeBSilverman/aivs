@@ -8,7 +8,7 @@ Expect red: packages/aivs-server/tests/unit/test_embargo_release_rechecks.py::te
 diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
 --- a/packages/aivs-server/src/aivs_server/services/embargo.py
 +++ b/packages/aivs-server/src/aivs_server/services/embargo.py
-@@ -434,7 +434,7 @@
+@@ -504,7 +504,7 @@ async def _hold_timers_that_no_longer_pass(
      held = 0
      for embargo in pending:
          problem = await release_problem(session, key, embargo.submission_id, now=now)

@@ -321,7 +321,10 @@ async def test_a_firm_that_is_not_a_vendor_cannot_signal(client, session, coordi
     assert (await embargo_of(session, coordinated["submission_id"])).vendor_ready_at is None
 
 
-async def test_a_released_embargo_is_no_longer_waiting_for_the_vendor(client, coordinated, world):
+@pytest.mark.requirement("SF-111")
+async def test_a_released_embargo_is_no_longer_waiting_for_the_vendor(
+    client, session, coordinated, world
+):
     released = await client.post(
         f"{API}/{coordinated['submission_id']}/embargo/release", json={}, headers=world["editor"]
     )
@@ -334,6 +337,10 @@ async def test_a_released_embargo_is_no_longer_waiting_for_the_vendor(client, co
 
     assert late.status_code == 404
     assert listing.json() == []
+    # Refused at the write, not only in the answer: the route's own re-read
+    # also filters released embargoes, and once hid a write that went through.
+    assert (await embargo_of(session, coordinated["submission_id"])).vendor_ready_at is None
+    assert await audit_rows(session, "embargo.vendor_ready") == []
 
 
 async def test_a_vendor_lists_only_the_embargoes_naming_it(client, coordinated, world):

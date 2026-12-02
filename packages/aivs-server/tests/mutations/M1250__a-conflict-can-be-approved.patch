@@ -1,0 +1,17 @@
+Mutation M1250: a domain Salesforce lists for two members can be approved for one
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_conflict_cannot_be_approved_and_names_no_winner
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -303,7 +303,7 @@ async def _lock_pending(session: AsyncSession, change_id: uuid.UUID) -> MailDoma
+     )
+     if change is None:
+         raise LookupError(str(change_id))
+-    if change.status is not _PENDING:
++    if change.status not in (_PENDING, _CONFLICT):
+         reason = f"this change is {change.status.value}, not pending"
+         raise MailDomainChangeError(reason)
+     return change

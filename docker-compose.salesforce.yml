@@ -1,0 +1,40 @@
+# =============================================================================
+# Members' mail domains read from the ISAC's Salesforce, hourly (Q44; runbook
+# §9.11). Read only, and nothing read is recorded until membership staff
+# approve it on the Organisations page.
+#
+#   docker compose --env-file deploy/.env -f docker-compose.yml \
+#     -f docker-compose.salesforce.yml up -d
+#
+#   AIVS_SALESFORCE_INSTANCE_URL          the ISAC org's My Domain URL (https)
+#   AIVS_SALESFORCE_CLIENT_ID             the connected app's consumer key
+#   AIVS_SALESFORCE_USERNAME              the read-only integration user
+#   AIVS_SALESFORCE_PRIVATE_KEY_PATH      ABSOLUTE path of the connected app's
+#                                         private key (PEM, mode 0600, owned by
+#                                         uid 10001): a file, never the
+#                                         environment; the app refuses the
+#                                         environment form outside dev
+#
+# Optional, passed through when set and left to the application's default
+# otherwise: AIVS_SALESFORCE_LOGIN_URL (https://test.salesforce.com for a
+# sandbox), AIVS_SALESFORCE_DOMAIN_FIELD, AIVS_SALESFORCE_SYNC_INTERVAL_SECONDS,
+# AIVS_SALESFORCE_TIMEOUT_SECONDS.
+# =============================================================================
+services:
+  app:
+    environment:
+      AIVS_SALESFORCE_INSTANCE_URL: ${AIVS_SALESFORCE_INSTANCE_URL:?set AIVS_SALESFORCE_INSTANCE_URL to the ISAC org's https My Domain URL}
+      AIVS_SALESFORCE_CLIENT_ID: ${AIVS_SALESFORCE_CLIENT_ID:?set AIVS_SALESFORCE_CLIENT_ID to the connected app's consumer key}
+      AIVS_SALESFORCE_USERNAME: ${AIVS_SALESFORCE_USERNAME:?set AIVS_SALESFORCE_USERNAME to the read-only integration user}
+      AIVS_SALESFORCE_PRIVATE_KEY_FILE: /run/aivs/salesforce-private-key
+      # Unset here means unset in the container, so the application's default
+      # applies: compose resolves a bare name from deploy/.env, or omits it.
+      AIVS_SALESFORCE_LOGIN_URL:
+      AIVS_SALESFORCE_DOMAIN_FIELD:
+      AIVS_SALESFORCE_SYNC_INTERVAL_SECONDS:
+      AIVS_SALESFORCE_TIMEOUT_SECONDS:
+    volumes:
+      - type: bind
+        source: ${AIVS_SALESFORCE_PRIVATE_KEY_PATH:?set AIVS_SALESFORCE_PRIVATE_KEY_PATH to the ABSOLUTE path of the connected app's private key}
+        target: /run/aivs/salesforce-private-key
+        read_only: true

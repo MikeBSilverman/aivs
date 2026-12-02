@@ -1,0 +1,17 @@
+Mutation M1260: the connected app's private key is accepted from the environment outside dev
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_outside_dev_the_key_comes_from_a_file
+
+diff --git a/packages/aivs-server/src/aivs_server/config.py b/packages/aivs-server/src/aivs_server/config.py
+--- a/packages/aivs-server/src/aivs_server/config.py
++++ b/packages/aivs-server/src/aivs_server/config.py
+@@ -930,7 +930,7 @@ class Settings(BaseSettings):
+         """A sync named without what it needs to sign in, or with its key in the
+         environment."""
+         violations = []
+-        if self.salesforce_private_key is not None and self.salesforce_private_key_file is None:
++        if False:
+             violations.append(
+                 "salesforce_private_key (read it from salesforce_private_key_file, "
+                 "not the environment)"

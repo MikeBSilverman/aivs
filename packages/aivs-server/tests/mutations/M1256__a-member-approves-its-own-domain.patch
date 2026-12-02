@@ -1,0 +1,16 @@
+Mutation M1256: approving a proposed change does not check who asks
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_member_cannot_see_or_decide_its_own_changes
+
+diff --git a/packages/aivs-server/src/aivs_server/api/admin.py b/packages/aivs-server/src/aivs_server/api/admin.py
+--- a/packages/aivs-server/src/aivs_server/api/admin.py
++++ b/packages/aivs-server/src/aivs_server/api/admin.py
+@@ -895,7 +895,6 @@ async def approve_mail_domain_change(
+     change_id: uuid.UUID, ctx: AuthenticatedContext, session: SessionDep
+ ) -> MailDomainChangeOut:
+     """Make a proposed change; 409 if it is not pending, or the domain cannot be recorded."""
+-    require(can_record_mail_domains(ctx), "mail_domains_require_isac_membership")
+     try:
+         change = await approve_domain_change(
+             session, ctx, change_id=change_id, now=await database_now(session)

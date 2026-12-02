@@ -1,0 +1,27 @@
+Mutation M1254: a field with a non-domain entry is read for the entries that parse
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_a_field_with_anything_but_domains_lists_nothing_at_all
+Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_an_account_whose_field_is_unreadable_is_left_out
+
+diff --git a/packages/aivs-server/src/aivs_server/services/salesforce.py b/packages/aivs-server/src/aivs_server/services/salesforce.py
+--- a/packages/aivs-server/src/aivs_server/services/salesforce.py
++++ b/packages/aivs-server/src/aivs_server/services/salesforce.py
+@@ -102,10 +102,13 @@ def parse_domain_field(text: str | None) -> frozenset[str] | None:
+     """The domains a field lists, each in its stored form; ``None`` if any entry is
+     not a domain. An empty field lists none."""
+     entries = [entry for entry in _SEPARATORS.split(text or "") if entry]
+-    try:
+-        return frozenset(parse_mail_domain(entry) for entry in entries)
+-    except MailDomainError:
+-        return None
++    parsed = set()
++    for entry in entries:
++        try:
++            parsed.add(parse_mail_domain(entry))
++        except MailDomainError:
++            continue
++    return frozenset(parsed)
+ 
+ 
+ def _claims_by_org(

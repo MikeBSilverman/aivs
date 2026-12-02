@@ -665,6 +665,32 @@ RULES: Final[tuple[Rule, ...]] = (
             "an organisation was quarantined",
         ),
     ),
+    # Q44: Salesforce proposes, staff decide; this is how staff hear there is
+    # something to decide.
+    Rule(
+        "mail_domain_change_proposed",
+        "medium",
+        dt.timedelta(hours=1),
+        1,
+        _every_occurrence(
+            "mail_domain_change_proposed",
+            AuditAction.MAIL_DOMAIN_CHANGE_PROPOSED,
+            "medium",
+            "Salesforce proposed a change to a member's mail domains; approve or reject it",
+        ),
+    ),
+    Rule(
+        "mail_domain_conflict",
+        "high",
+        dt.timedelta(hours=1),
+        1,
+        _every_occurrence(
+            "mail_domain_conflict",
+            AuditAction.MAIL_DOMAIN_CHANGE_CONFLICT,
+            "high",
+            "Salesforce lists one mail domain for two members; correct it in Salesforce",
+        ),
+    ),
 )
 
 

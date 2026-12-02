@@ -1,0 +1,17 @@
+Mutation M1259: an Account id is written into the query unchecked
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_nothing_but_letters_digits_and_underscores_reaches_the_query
+
+diff --git a/packages/aivs-server/src/aivs_server/services/salesforce.py b/packages/aivs-server/src/aivs_server/services/salesforce.py
+--- a/packages/aivs-server/src/aivs_server/services/salesforce.py
++++ b/packages/aivs-server/src/aivs_server/services/salesforce.py
+@@ -175,7 +175,7 @@ def _soql(domain_field: str, account_ids: Sequence[str]) -> str:
+     if not _FIELD_NAME.fullmatch(domain_field):
+         reason = "salesforce_domain_field is not a field name"
+         raise SalesforceError(reason)
+-    if not all(_ACCOUNT_ID.fullmatch(account) for account in account_ids):
++    if not all(account for account in account_ids):
+         reason = "an Account id is not 18 letters or digits"
+         raise SalesforceError(reason)
+     quoted = ", ".join(f"'{account}'" for account in account_ids)

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
@@ -35,9 +36,15 @@ from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from aivs_schemas.enums import CertStatus, CircleRole, OrgStatus, OrgType
-from aivs_schemas.models import CircleCreate, DirectoryGroupRequest, OrganizationCreate
+from aivs_schemas.models import (
+    CircleCreate,
+    DirectoryGroupRequest,
+    OrganizationCreate,
+    SalesforceAccountRequest,
+)
 from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.deps import SessionDep, SettingsDep
 from aivs_server.auth.policy import (
@@ -80,6 +87,13 @@ from aivs_server.services.circles import (
 from aivs_server.services.directory_groups import DirectoryGroupError, set_directory_group
 from aivs_server.services.enrolment import enrolment_problem
 from aivs_server.services.instance_status import gather_status
+from aivs_server.services.mail_domain_changes import (
+    MailDomainChangeError,
+    approve_domain_change,
+    open_domain_changes,
+    reject_domain_change,
+    set_salesforce_account,
+)
 from aivs_server.services.mail_domains import (
     MailDomainError,
     add_mail_domain,
@@ -160,13 +174,33 @@ async def orgs_screen(request: Request, settings: SettingsDep, session: SessionD
                     "certificates": certificate_counts.get(org.id, 0),
                     "mail_domains": domains.get(org.id, []),
                     "directory_object_id": org.directory_object_id or "",
+                    "salesforce_account_id": org.salesforce_account_id or "",
                 }
                 for org in orgs
             ],
+            "domain_changes": await _domain_changes_shown(session, orgs),
             "org_types": [org_type.value for org_type in OrgType if org_type is not OrgType.ADMIN],
         }
     )
     return render(request, "admin_orgs.html", context)
+
+
+async def _domain_changes_shown(
+    session: AsyncSession, orgs: Sequence[Organization]
+) -> list[dict[str, str]]:
+    """What the Salesforce sync proposes, for the page (Q44)."""
+    slugs = {org.id: org.slug for org in orgs}
+    return [
+        {
+            "id": str(change.id),
+            "org": slugs.get(change.org_id, str(change.org_id)),
+            "domain": change.domain,
+            "kind": change.kind.value,
+            "status": change.status.value,
+            "proposed_at": change.proposed_at.strftime("%Y-%m-%d %H:%M UTC"),
+        }
+        for change in await open_domain_changes(session)
+    ]
 
 
 _ENROLMENT_CONFLICT = (
@@ -356,6 +390,96 @@ async def directory_group_screen(
         return response
     shown = mapping.directory_object_id or "no group"
     set_notice(response, settings, "info", f"{organisation.slug} now signs in through {shown}.")
+    return response
+
+
+@router.post("/orgs/{org_id}/salesforce-account")
+async def salesforce_account_screen(
+    org_id: uuid.UUID,
+    request: Request,
+    settings: SettingsDep,
+    session: SessionDep,
+    csrf_token: Annotated[str, Form()],
+    salesforce_account_id: Annotated[str, Form(max_length=18)] = "",
+) -> Response:
+    """Link or unlink the Account the organisation's domains are read from (Q44).
+
+    Declared before ``/orgs/{org_id}/{action}``, which would otherwise match
+    "salesforce-account" first and answer 404. An empty field unlinks.
+    """
+    ctx, csrf_hash = await current_session(request, settings)
+    require_csrf(csrf_token, csrf_hash)
+    require(can_record_mail_domains(ctx), "portal_mail_domains")
+    organisation = await load_org_for_update(session, org_id)
+    if organisation is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    response = redirect_within_portal("/portal/admin/orgs")
+    try:
+        link = SalesforceAccountRequest(salesforce_account_id=salesforce_account_id.strip() or None)
+        await set_salesforce_account(
+            session,
+            ctx,
+            organisation=organisation,
+            account_id=link.salesforce_account_id,
+            now=await database_now(session),
+        )
+        await session.commit()
+    except ValidationError:
+        set_notice(
+            response, settings, "error", "Not linked: an Account id is 18 letters or digits."
+        )
+        return response
+    except MailDomainChangeError as exc:
+        await session.rollback()
+        set_notice(response, settings, "error", f"Not linked: {exc}.")
+        return response
+    except IntegrityError:
+        await session.rollback()
+        set_notice(
+            response, settings, "error", "Not linked: that Account is another organisation's."
+        )
+        return response
+    shown = link.salesforce_account_id or "no Account"
+    set_notice(response, settings, "info", f"{organisation.slug}'s domains are read from {shown}.")
+    return response
+
+
+@router.post("/mail-domain-changes/{change_id}/{decision}")
+async def mail_domain_change_screen(
+    change_id: uuid.UUID,
+    decision: str,
+    request: Request,
+    settings: SettingsDep,
+    session: SessionDep,
+    csrf_token: Annotated[str, Form()],
+) -> Response:
+    """Approve or reject a change the Salesforce sync proposed, through the API's service."""
+    ctx, csrf_hash = await current_session(request, settings)
+    require_csrf(csrf_token, csrf_hash)
+    require(can_record_mail_domains(ctx), "portal_mail_domains")
+    decide = {"approve": approve_domain_change, "reject": reject_domain_change}.get(decision)
+    if decide is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    response = redirect_within_portal("/portal/admin/orgs")
+    try:
+        change = await decide(session, ctx, change_id=change_id, now=await database_now(session))
+        await session.commit()
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found") from exc
+    except (MailDomainChangeError, MailDomainError) as exc:
+        await session.rollback()
+        set_notice(response, settings, "error", f"Not {decision}d: {exc}.")
+        return response
+    except IntegrityError:
+        await session.rollback()
+        set_notice(response, settings, "error", "Not approved: another session just recorded it.")
+        return response
+    set_notice(
+        response, settings, "info", f"{change.kind.value} {change.domain}: {change.status.value}."
+    )
     return response
 
 

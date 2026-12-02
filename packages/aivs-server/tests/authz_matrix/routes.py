@@ -784,6 +784,33 @@ ROUTES: tuple[RouteCase, ...] = (
         _org("peer", "/directory-group", {"directory_object_id": "matrix-peer-group"}),
     ),
     RouteCase(
+        "PUT",
+        "/api/v1/orgs/{org_id}/salesforce-account",
+        RouteClass.MEMBERSHIP,
+        _org("peer", "/salesforce-account", {"salesforce_account_id": "001A000001MatrixAA"}),
+    ),
+    RouteCase(
+        "GET",
+        "/api/v1/mail-domain-changes",
+        RouteClass.MEMBERSHIP,
+        _fixed(f"{API}/mail-domain-changes"),
+    ),
+    RouteCase(
+        "POST",
+        "/api/v1/mail-domain-changes/{change_id}/approve",
+        RouteClass.MEMBERSHIP,
+        lambda world: (
+            f"{API}/mail-domain-changes/{world.domain_changes['approve']}/approve",
+            None,
+        ),
+    ),
+    RouteCase(
+        "POST",
+        "/api/v1/mail-domain-changes/{change_id}/reject",
+        RouteClass.MEMBERSHIP,
+        lambda world: (f"{API}/mail-domain-changes/{world.domain_changes['reject']}/reject", None),
+    ),
+    RouteCase(
         "POST",
         "/api/v1/orgs/{org_id}/reconnect",
         RouteClass.RECONNECT,
@@ -863,6 +890,26 @@ ROUTES: tuple[RouteCase, ...] = (
         lambda world: (
             f"/portal/admin/orgs/{world.orgs['peer']}/directory-group",
             {"directory_object_id": "matrix-peer-portal-group"},
+        ),
+        is_portal=True,
+    ),
+    RouteCase(
+        "POST",
+        "/portal/admin/orgs/{org_id}/salesforce-account",
+        RouteClass.MEMBERSHIP,
+        lambda world: (
+            f"/portal/admin/orgs/{world.orgs['member']}/salesforce-account",
+            {"salesforce_account_id": "001A000001MatrixBB"},
+        ),
+        is_portal=True,
+    ),
+    RouteCase(
+        "POST",
+        "/portal/admin/mail-domain-changes/{change_id}/{decision}",
+        RouteClass.MEMBERSHIP,
+        lambda world: (
+            f"/portal/admin/mail-domain-changes/{world.domain_changes['approve_portal']}/approve",
+            {},
         ),
         is_portal=True,
     ),

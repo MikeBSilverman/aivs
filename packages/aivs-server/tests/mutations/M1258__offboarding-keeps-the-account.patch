@@ -1,0 +1,18 @@
+Mutation M1258: offboarding leaves the Account linked and its proposals open
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_offboarding_unlinks_the_account_and_withdraws_its_changes
+
+diff --git a/packages/aivs-server/src/aivs_server/services/offboarding.py b/packages/aivs-server/src/aivs_server/services/offboarding.py
+--- a/packages/aivs-server/src/aivs_server/services/offboarding.py
++++ b/packages/aivs-server/src/aivs_server/services/offboarding.py
+@@ -166,9 +166,7 @@ async def offboard_org(
+     organisation.contact_email = None
+     organisation.digest_email = None
+     # The Account no longer speaks for anyone here, and what it proposed is moot.
+-    organisation.salesforce_account_id = None
+     await session.flush()
+-    await withdraw_open_changes(session, organisation.id, now=now)
+     certificates = await revoke_credentials(session, organisation, now, reason="offboarded")
+     operators = await _pseudonymise_operators(session, organisation.id)
+     memberships = await _close_memberships(session, ctx, organisation.id, now)

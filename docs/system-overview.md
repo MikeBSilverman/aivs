@@ -241,7 +241,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 |---|---|---|
 | `isac_analyst` | Work the review queue; see every submission's record and receipts; assign; recommend; draft an ISAC filing | Validate, distribute, set embargoes, reveal; submit, amend or withdraw the ISAC's own filings, including by one-click |
 | `isac_editor` | Every verb on the ISAC's own filings (no certificate alone holds them); validate, distribute (including bulk), set, extend or release embargoes; open a circle's TAXII inbox; create circles and set floors; reveal an anonymous submitter (with reason, audited); pause or resume distribution; quarantine or reconnect; post-moderation; proxy filing; sector events | Read a circle's feed without visibly joining it; acknowledge for a member |
-| `isac_membership` | Enrol, activate, suspend, offboard; legal holds; circle rosters; register and revoke any certificate; quarantine or reconnect; record a firm's mail domains; map a firm to its directory group; status page | **Read any submission** |
+| `isac_membership` | Enrol, activate, suspend, offboard; legal holds; circle rosters; register and revoke any certificate; quarantine or reconnect; record a firm's mail domains and decide the changes Salesforce proposes; map a firm to its directory group and its Salesforce Account; status page | **Read any submission** |
 | `system_admin` | Run the instance: operators, settings, status page; pause; quarantine | Any editorial verb (it used to hold all of them) |
 | `auditor` | Read the audit trail and receipts as a hash-chained cursor stream a SIEM can poll; instance-wide at the ISAC, own-organisation at a member | Anything else; it is held alone and must have an end date |
 
@@ -349,7 +349,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 | Phase | One line |
 |---|---|
 | **K** | Approved-MSSP programme: ISAC-admitted, two-party delegation, one provider certificate per member it acts for, capped at AMBER, never STRICT or RED, no bulk export. |
-| **L** | Directory integration, the rest of it: mapping a firm to its directory group is built (SF-65); SCIM from the ISAC's AD or Entra ID; directory groups as a membership source for circles (never the admission authority); roles derived by an ISAC-owned mapping, with `system_admin` never granted by a claim alone. |
+| **L** | Directory integration, the rest of it: mapping a firm to its directory group is built (SF-65), and so is reading members' mail domains from Salesforce, proposed hourly and approved by membership staff (Q44, SF-105); SCIM from the ISAC's AD or Entra ID; directory groups as a membership source for circles (never the admission authority); roles derived by an ISAC-owned mapping, with `system_admin` never granted by a claim alone. |
 
 **Tier 2: designed, built when a member asks**
 - Real-time co-editing (Yjs, per-message authorisation, encrypted update log).

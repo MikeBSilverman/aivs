@@ -1,0 +1,17 @@
+Mutation M1252: a rejected change is proposed again at the next sync
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_rejection_holds_until_the_source_stops_asking
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -217,7 +217,7 @@ async def _settle_open_change(
+             row.status = MailDomainChangeStatus.WITHDRAWN
+         row.closed_at = now
+         return
+-    if row.status is _REJECTED or row.status is wanted:
++    if row.status is wanted:
+         return
+     row.status = wanted
+     await _audit_proposal(session, row)

@@ -109,7 +109,8 @@ for another.
  │   │    btree_gist, append-only triggers                             │  │
  │   └─────────────────────────────────────────────────────────────────┘  │
  │                                                                        │
- │   outbound only ──► member webhooks; opt-in: SMTP, IMAPS, model, IdP   │
+ │   outbound only ──► member webhooks; opt-in: SMTP, IMAPS, model, IdP,  │
+ │                     Salesforce                                         │
  └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -550,7 +551,7 @@ in every authorization predicate.
 | DNS | A hostname resolvable on the overlay. |
 | Storage encryption | **Volume or disk encryption is required.** `stix_objects.raw` holds embargoed content in plaintext at the application layer. (Text documents are sealed by the application, under keys the server holds.) |
 | Backup target | Off-host, encrypted, with tested restores. |
-| Outbound HTTPS | For webhook delivery to member endpoints; and, with `docker-compose.public.yml` and `docker-compose.sso.yml`, to the ISAC's member IdP (discovery, JWKS and token redemption at each sign-in). |
+| Outbound HTTPS | For webhook delivery to member endpoints; and, with `docker-compose.public.yml` and `docker-compose.sso.yml`, to the ISAC's member IdP (discovery, JWKS and token redemption at each sign-in); and, with `docker-compose.salesforce.yml`, to the ISAC's Salesforce (sign-in and a read-only query, hourly; runbook §9.11). |
 | Outbound SMTP (587) | Only with `docker-compose.digest-email.yml`: the ISAC's relay, for digest email (runbook §9.5). |
 | Outbound IMAPS (993) | Only with `docker-compose.email-intake.yml`: reading the email-to-draft mailbox the ISAC runs (runbook §9.7). |
 | Outbound to a model | Only with `docker-compose.ai.yml` (runbook §9.8): https to the ISAC's own cloud model behind an OpenAI-compatible gateway (`private_endpoint`, up to AMBER+STRICT), or to a model on the ISAC's own hardware (`local`, RED allowed: plain http only at loopback, https with the certificate verified on the ISAC's network, never a public address). Off by default; nothing is sent while it is `none`. |
@@ -662,7 +663,8 @@ app's `environment:`. The base file names the settings above and every
 operator tunable by bare name: set in `deploy/.env`, it is passed; unset, it
 is left out of the container and `config.py`'s default applies. Each overlay
 names its own (runbook §7.4, §9.5, §9.7, §9.8; member SSO is
-`docker-compose.sso.yml`, §9.10), so an overlay's settings take effect only
+`docker-compose.sso.yml`, §9.10; mail domains from Salesforce are
+`docker-compose.salesforce.yml`, §9.11), so an overlay's settings take effect only
 with that overlay in the command. A few settings are fixed by the image and
 passed by no file: the identity header names (which must match nginx), the
 cookie names, the app's bind address and port, the environment form of every

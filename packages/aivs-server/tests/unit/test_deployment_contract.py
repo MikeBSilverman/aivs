@@ -328,6 +328,7 @@ _FIXED_BY_THE_IMAGE = {
     "AIVS_EMAIL_INTAKE_IMAP_PASSWORD": "environment form, refused outside dev",
     "AIVS_AI_API_KEY": "environment form, refused outside dev",
     "AIVS_OIDC_MEMBER_CLIENT_SECRET": "environment form, refused outside dev",
+    "AIVS_SALESFORCE_PRIVATE_KEY": "environment form, refused outside dev",
     "AIVS_DEV_ALLOW_PRIVATE_WEBHOOK_TARGETS": "dev only, refused elsewhere",
     "AIVS_DEV_EXPOSE_ERROR_DETAIL": "dev only, refused elsewhere",
     "AIVS_DEV_TRUST_UNAUTHENTICATED_PROXY": "dev only, refused elsewhere",

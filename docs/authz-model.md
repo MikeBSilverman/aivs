@@ -259,7 +259,7 @@ caller's org belongs to, at the role shown.
 | Offboard an org; set or lift a legal hold | N | N | N | N | `isac_membership` | N |
 | Register / revoke a certificate | N | N | own org | N² | `isac_membership` (any org) | N |
 | Create operators | N | N | N | N | N (the host's `bootstrap_operator` command; and member SSO creates an `analyst` on first sign-in when just-in-time provisioning is on) | N |
-| Record a firm's mail domains; map it to a directory group | N | N | N | N | `isac_membership` | N |
+| Record a firm's mail domains, or approve or reject a change Salesforce proposes; map it to a directory group or a Salesforce Account | N | N | N | N | `isac_membership` | N |
 | **Embargoes** |
 | Set an embargo (a release time, at distribution) | N | N | N | N | `isac_editor` | N |
 | Lift or extend an embargo | N | N | N | N | `isac_editor` | N |

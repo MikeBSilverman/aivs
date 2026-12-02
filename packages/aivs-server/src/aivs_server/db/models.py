@@ -56,6 +56,8 @@ from aivs_schemas.enums import (
     EmbargoPolicy,
     EmbargoStatus,
     GrantPrincipal,
+    MailDomainChangeKind,
+    MailDomainChangeStatus,
     NotificationCadence,
     OperatorRole,
     OrgStatus,
@@ -94,6 +96,7 @@ __all__ = [
     "Embargo",
     "InboundEmail",
     "InstanceControl",
+    "MailDomainChange",
     "ModelRead",
     "Operator",
     "OrgPosture",
@@ -159,6 +162,12 @@ class Organization(TimestampMixin, Base):
     #: member IdP names it in the group claim. Set at enrolment by membership
     #: staff; a sign-in naming a group that maps to no organisation grants nothing.
     directory_object_id: Mapped[str | None] = mapped_column(String(200), nullable=True, unique=True)
+    #: The Salesforce Account whose mail-domain field the hourly sync reads
+    #: (Q44), in its 18-character form. Set by membership staff; the sync
+    #: never creates an organisation and reads no Account not named here.
+    salesforce_account_id: Mapped[str | None] = mapped_column(
+        String(18), nullable=True, unique=True
+    )
     contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     #: How often the organisation is told content became visible to it. The
     #: default is today's behaviour: one notice per submission, at once.
@@ -181,6 +190,9 @@ class Organization(TimestampMixin, Base):
         CheckConstraint("slug ~ '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'", name="slug_format"),
         CheckConstraint(
             "stix_identity_id ~ '^identity--[0-9a-f-]{36}$'", name="stix_identity_format"
+        ),
+        CheckConstraint(
+            "salesforce_account_id ~ '^[A-Za-z0-9]{18}$'", name="salesforce_account_format"
         ),
         # One hosting ISAC per instance. Policy keys ISAC powers on the type,
         # not on an id, so a second admin-type organisation would be a second
@@ -207,6 +219,14 @@ class Organization(TimestampMixin, Base):
     operators: Mapped[list[Operator]] = relationship(back_populates="organization")
 
 
+#: ``services.mail_domains.parse_mail_domain``'s output, restated where a
+#: hand-written row would bypass it: lower case, ASCII (an IDN is stored as its
+#: A-label), two labels at least, no address and no wildcard.
+MAIL_DOMAIN_FORMAT = (
+    "domain ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'"
+)
+
+
 class OrgMailDomain(Base):
     """A mail domain the ISAC has recorded as one member's (Q41, R30).
 
@@ -231,14 +251,72 @@ class OrgMailDomain(Base):
         ForeignKey("operators.id", ondelete="RESTRICT"), nullable=False
     )
 
+    __table_args__ = (CheckConstraint(MAIL_DOMAIN_FORMAT, name="domain_format"),)
+
+
+class MailDomainChange(Base):
+    """A change to a member's mail domains that the Salesforce sync proposes (Q44).
+
+    Mike's answer to Q44: an edit in Salesforce decides nothing by itself.
+    The sync writes what it would change here, and membership staff approve
+    or reject each row; approving runs the same writer a hand-typed domain
+    does (``services.mail_domains``), so every rule of SF-104 still applies.
+
+    A row is *open* while ``closed_at`` is null, and one change is open at
+    most once (the partial unique index). A pending row, a conflict, and a
+    rejection the source still asks for are open; the rejection staying open
+    is what stops the sync proposing the same change again every hour. Once
+    the source stops asking, the sync closes it.
+    """
+
+    __tablename__ = "mail_domain_changes"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    domain: Mapped[str] = mapped_column(String(253), nullable=False)
+    kind: Mapped[MailDomainChangeKind] = mapped_column(
+        pg_enum(MailDomainChangeKind, "mail_domain_change_kind"), nullable=False
+    )
+    status: Mapped[MailDomainChangeStatus] = mapped_column(
+        pg_enum(MailDomainChangeStatus, "mail_domain_change_status"), nullable=False
+    )
+    proposed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    decided_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by_operator_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("operators.id", ondelete="RESTRICT"), nullable=True
+    )
+    closed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
     __table_args__ = (
-        # The parser's output, restated where a hand-written row would bypass
-        # it: lower case, ASCII (an IDN is stored as its A-label), two labels
-        # at least, no address and no wildcard.
+        CheckConstraint(MAIL_DOMAIN_FORMAT, name="domain_format"),
+        # A person decided exactly the approved and rejected rows, and the
+        # row names them.
         CheckConstraint(
-            "domain ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+"
-            "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'",
-            name="domain_format",
+            "(status IN ('approved', 'rejected')) = (decided_at IS NOT NULL)",
+            name="decided_iff_staff_decided",
+        ),
+        CheckConstraint(
+            "(decided_at IS NULL) = (decided_by_operator_id IS NULL)",
+            name="decided_names_who",
+        ),
+        # Pending and conflict rows are open; approved and withdrawn rows are
+        # closed; a rejection is open until the source stops asking.
+        CheckConstraint(
+            "(status IN ('pending', 'conflict') AND closed_at IS NULL)"
+            " OR (status IN ('approved', 'withdrawn') AND closed_at IS NOT NULL)"
+            " OR status = 'rejected'",
+            name="open_matches_status",
+        ),
+        CheckConstraint("status <> 'conflict' OR kind = 'add'", name="only_additions_conflict"),
+        Index(
+            "uq_mail_domain_changes_one_open",
+            "org_id",
+            "domain",
+            "kind",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
         ),
     )
 

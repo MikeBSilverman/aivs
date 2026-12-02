@@ -83,6 +83,9 @@ CLASSIFICATION: Final[dict[str, frozenset[str]]] = {
     # side, and written by membership staff. A member that could write it
     # could claim another firm's people (Q41).
     "public.org_mail_domains": _NOTHING,
+    # What Salesforce proposes for those domains, decided by membership staff
+    # (Q44); a member that could write it could approve its own claim.
+    "public.mail_domain_changes": _NOTHING,
     # Read, and written only where listed.
     "public.circle_memberships": _READ,
     "public.circles": _READ,

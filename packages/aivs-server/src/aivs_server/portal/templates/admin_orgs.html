@@ -10,7 +10,48 @@
      to the intake and a first SSO sign-in count an address for a firm only in
      one of its domains, so record each domain the firm really holds; a firm
      with none takes no email and links no new SSO person.</p>
+  <p>A firm linked to a Salesforce Account has its domains read from there every
+     hour. Nothing read from Salesforce is recorded until you approve it below.</p>
 </div>
+
+{% if domain_changes %}
+<div class="card">
+  <h2>Mail-domain changes from Salesforce</h2>
+  <p class="muted">Approve only a domain the firm really holds: it decides where
+     that domain's mail is filed and which SSO identities link to the firm. A
+     conflict is one domain listed for two firms; correct it in Salesforce.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Firm</th><th>Change</th><th>Domain</th><th>Proposed</th><th>Decision</th></tr>
+      </thead>
+      <tbody>
+        {% for change in domain_changes %}
+          <tr>
+            <td class="mono">{{ change.org }}</td>
+            <td>{{ change.kind }}</td>
+            <td class="mono">{{ change.domain }}</td>
+            <td class="muted nowrap">{{ change.proposed_at }}</td>
+            <td>
+              {% if change.status == 'pending' %}
+                {% for decision in ('approve', 'reject') %}
+                  <form method="post" action="/portal/admin/mail-domain-changes/{{ change.id }}/{{ decision }}" class="domain-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="linklike"
+                            aria-label="{{ decision|capitalize }} {{ change.kind }} {{ change.domain }} for {{ change.org }}">{{ decision|capitalize }}</button>
+                  </form>
+                {% endfor %}
+              {% else %}
+                <span class="badge state-{{ change.status }}">conflict</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 
 <div class="card">
   {% if orgs %}
@@ -18,7 +59,7 @@
       <table>
         <thead>
           <tr><th>Slug</th><th>Name</th><th>Type</th><th>Status</th>
-              <th>Certificates</th><th>Mail domains</th><th>SSO group</th><th>Action</th></tr>
+              <th>Certificates</th><th>Mail domains</th><th>SSO group</th><th>Salesforce Account</th><th>Action</th></tr>
         </thead>
         <tbody>
           {% for org in orgs %}
@@ -56,6 +97,16 @@
                   </form>
                 {% else %}
                   <span class="muted mono">{{ org.directory_object_id }}</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if org.status != 'offboarded' %}
+                  <form method="post" action="/portal/admin/orgs/{{ org.id }}/salesforce-account" class="domain-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input name="salesforce_account_id" maxlength="18" value="{{ org.salesforce_account_id }}"
+                           placeholder="18-character Account id" aria-label="Salesforce Account for {{ org.slug }}">
+                    <button type="submit" class="linklike">Save</button>
+                  </form>
                 {% endif %}
               </td>
               <td>

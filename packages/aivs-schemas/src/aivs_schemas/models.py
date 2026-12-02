@@ -38,6 +38,8 @@ from aivs_schemas.enums import (
     DiscoveryScope,
     EmbargoPolicy,
     EmbargoStatus,
+    MailDomainChangeKind,
+    MailDomainChangeStatus,
     OperatorRole,
     OrgStatus,
     OrgType,
@@ -296,6 +298,37 @@ class DirectoryGroupRequest(_In):
 
 class DirectoryGroupOut(_Out):
     directory_object_id: str | None
+
+
+class SalesforceAccountRequest(_In):
+    """The Salesforce Account an organisation's mail domains are read from, or none (Q44).
+
+    The 18-character id, which is unique regardless of case; the 15-character
+    form is refused rather than extended, since extending it is a checksum the
+    operator did not type.
+    """
+
+    salesforce_account_id: Annotated[str | None, Field(pattern=r"^[A-Za-z0-9]{18}$")]
+
+
+class SalesforceAccountOut(_Out):
+    salesforce_account_id: str | None
+
+
+class MailDomainChangeOut(_Out):
+    """A change to a member's mail domains, proposed by the Salesforce sync (Q44)."""
+
+    id: uuid.UUID
+    org_id: uuid.UUID
+    domain: str
+    kind: MailDomainChangeKind
+    status: MailDomainChangeStatus
+    proposed_at: dt.datetime
+    decided_at: dt.datetime | None
+
+
+class MailDomainChangeList(_Out):
+    changes: list[MailDomainChangeOut]
 
 
 class ReconnectRequest(_In):

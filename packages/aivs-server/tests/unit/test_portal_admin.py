@@ -9,6 +9,7 @@ it.
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 import uuid
 
@@ -22,10 +23,12 @@ from aivs_server.auth.secretbox import SecretPurpose
 from aivs_server.db.models import (
     Circle,
     CircleMembership,
+    MailDomainChange,
     Operator,
     Organization,
     TaxiiCollection,
 )
+from aivs_server.services.mail_domain_changes import record_domain_plan
 from tests.conftest import proxy_headers
 
 pytestmark = pytest.mark.db
@@ -460,3 +463,78 @@ async def test_the_inbox_switch_screen_refuses_a_value_that_is_not_on_or_off(
         headers=proxy_headers(pem),
     )
     assert response.status_code == 400
+
+
+# ---------------------------------------------------------------------------
+# Mail-domain changes from Salesforce (Q44)
+# ---------------------------------------------------------------------------
+@pytest.mark.requirement("SF-105")
+async def test_staff_link_an_account_and_decide_changes_from_the_organisations_page(
+    client, signed_in_admin, session, make_org
+):
+    _org, pem = signed_in_admin
+    bank = await make_org("bank", org_type=OrgType.GSIB)
+    linked = await client.post(
+        f"{ADMIN}/orgs/{bank.id}/salesforce-account",
+        data={"csrf_token": csrf(client), "salesforce_account_id": "001A000001AbCdEFGH"},
+        headers=proxy_headers(pem),
+    )
+    assert linked.status_code == 303
+    await session.refresh(bank)
+    assert bank.salesforce_account_id == "001A000001AbCdEFGH"
+
+    await record_domain_plan(
+        session,
+        claimed={bank.id: frozenset({"bank.example", "wrong.example"})},
+        now=dt.datetime.now(dt.UTC),
+    )
+    await session.commit()
+    page = await client.get(f"{ADMIN}/orgs", headers=proxy_headers(pem))
+    assert "Mail-domain changes from Salesforce" in page.text
+    assert "wrong.example" in page.text
+
+    changes = {
+        row.domain: row.id for row in (await session.scalars(select(MailDomainChange))).all()
+    }
+    for domain, decision in (("bank.example", "approve"), ("wrong.example", "reject")):
+        decided = await client.post(
+            f"{ADMIN}/mail-domain-changes/{changes[domain]}/{decision}",
+            data={"csrf_token": csrf(client)},
+            headers=proxy_headers(pem),
+        )
+        assert decided.status_code == 303
+
+    statuses = {
+        row.domain: row.status.value
+        for row in (
+            await session.scalars(
+                select(MailDomainChange).execution_options(populate_existing=True)
+            )
+        ).all()
+    }
+    assert statuses == {"bank.example": "approved", "wrong.example": "rejected"}
+    page = await client.get(f"{ADMIN}/orgs", headers=proxy_headers(pem))
+    assert "Mail-domain changes from Salesforce" not in page.text, "nothing left to decide"
+
+
+async def test_the_portal_refuses_a_short_account_id_and_an_unknown_decision(
+    client, signed_in_admin, session, make_org
+):
+    _org, pem = signed_in_admin
+    bank = await make_org("bank", org_type=OrgType.GSIB)
+
+    short = await client.post(
+        f"{ADMIN}/orgs/{bank.id}/salesforce-account",
+        data={"csrf_token": csrf(client), "salesforce_account_id": "001A000001AbCdE"},
+        headers=proxy_headers(pem),
+    )
+    unknown = await client.post(
+        f"{ADMIN}/mail-domain-changes/{uuid.uuid4()}/ratify",
+        data={"csrf_token": csrf(client)},
+        headers=proxy_headers(pem),
+    )
+
+    assert short.status_code == 303
+    await session.refresh(bank)
+    assert bank.salesforce_account_id is None
+    assert unknown.status_code == 404

@@ -41,6 +41,8 @@ __all__ = [
     "EmbargoPolicy",
     "EmbargoStatus",
     "GrantPrincipal",
+    "MailDomainChangeKind",
+    "MailDomainChangeStatus",
     "NotificationCadence",
     "OperatorRole",
     "OrgStatus",
@@ -85,6 +87,30 @@ class OrgType(StrEnum):
     #: A government partner. Added to a circle only by name, never by a rule,
     #: and receipts naming one are a disclosure question before an enrolment.
     GOVERNMENT = "government"
+
+
+class MailDomainChangeKind(StrEnum):
+    """What a change to a member's mail domains proposes (Q44)."""
+
+    ADD = "add"
+    REMOVE = "remove"
+
+
+class MailDomainChangeStatus(StrEnum):
+    """Where a proposed change to a member's mail domains stands (Q44).
+
+    ``PENDING`` waits for membership staff. ``CONFLICT`` is an addition the
+    source claims for more than one member: nobody may approve it, and it
+    clears only when the source stops claiming the domain twice. ``APPROVED``
+    and ``REJECTED`` are staff decisions; ``WITHDRAWN`` means the source
+    stopped asking before anyone decided.
+    """
+
+    PENDING = "pending"
+    CONFLICT = "conflict"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"
 
 
 class OrgStatus(StrEnum):

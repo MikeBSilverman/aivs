@@ -26,6 +26,8 @@ from aivs_schemas.enums import (
     DocumentPermission,
     DocumentState,
     GrantPrincipal,
+    MailDomainChangeKind,
+    MailDomainChangeStatus,
     OperatorRole,
     OrgStatus,
     OrgType,
@@ -37,7 +39,7 @@ from aivs_server.auth.context import AuthContext, AuthMethod
 from aivs_server.auth.secretbox import SecretBox, SecretPurpose
 from aivs_server.auth.sessions import establish_session, establish_sso_session
 from aivs_server.config import RecipientLookup, Settings
-from aivs_server.db.models import Organization, SectorEvent, Webhook
+from aivs_server.db.models import MailDomainChange, Organization, SectorEvent, Webhook
 from aivs_server.services import documents
 from aivs_server.services.mail_domains import add_mail_domain
 from tests.authz_matrix.principals import (
@@ -93,6 +95,9 @@ class World:
     #: The peer's proposals on the member's exportable vulnerability, one per
     #: route that decides or reads one, so no route finds another's decided.
     proposals: dict[str, uuid.UUID] = field(default_factory=dict)
+    #: Pending mail-domain changes for the member, one per route that decides
+    #: one (Q44), so no route finds another's decided.
+    domain_changes: dict[str, uuid.UUID] = field(default_factory=dict)
 
 
 @dataclass
@@ -478,8 +483,27 @@ async def build_world(f: Factories) -> tuple[World, dict[Principal, Credentials]
     )
 
     await _seed_document(f, world, orgs)
+    await _seed_domain_changes(f, world, orgs["member"])
     principals = await _credentials(f, world, orgs)
     return world, principals
+
+
+async def _seed_domain_changes(f: Factories, world: World, member: Organization) -> None:
+    """As the Salesforce sync would leave them: pending, waiting for staff."""
+    for name in ("approve", "reject", "approve_portal", "reject_portal"):
+        change_id = uuid.uuid4()
+        f.session.add(
+            MailDomainChange(
+                id=change_id,
+                org_id=member.id,
+                domain=f"matrix-{name.replace('_', '-')}.example",
+                kind=MailDomainChangeKind.ADD,
+                status=MailDomainChangeStatus.PENDING,
+                proposed_at=dt.datetime.now(dt.UTC),
+            )
+        )
+        world.domain_changes[name] = change_id
+    await f.session.commit()
 
 
 def _person_of(org: Organization, operator: Any, role: OperatorRole) -> AuthContext:

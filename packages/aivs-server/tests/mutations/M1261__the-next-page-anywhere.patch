@@ -1,0 +1,17 @@
+Mutation M1261: a next page on another host is followed with the token
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_paging_is_followed_on_the_same_instance_only
+
+diff --git a/packages/aivs-server/src/aivs_server/services/salesforce.py b/packages/aivs-server/src/aivs_server/services/salesforce.py
+--- a/packages/aivs-server/src/aivs_server/services/salesforce.py
++++ b/packages/aivs-server/src/aivs_server/services/salesforce.py
+@@ -202,7 +202,7 @@ async def _query(
+         following = body.get("nextRecordsUrl")
+         if body.get("done", True) or not following:
+             return records
+-        if not str(following).startswith(f"/services/data/{API_VERSION}/query/"):
++        if not str(following):
+             reason = "the next page is not a query page on this instance"
+             raise SalesforceError(reason)
+         url, params = f"{login.instance_url}{following}", None

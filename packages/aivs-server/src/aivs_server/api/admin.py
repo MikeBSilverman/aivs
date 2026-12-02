@@ -31,6 +31,8 @@ from aivs_schemas.models import (
     InstanceControlChange,
     InstanceControlOut,
     LegalHoldRequest,
+    MailDomainChangeList,
+    MailDomainChangeOut,
     MailDomainList,
     MailDomainRequest,
     OffboardRequest,
@@ -38,6 +40,8 @@ from aivs_schemas.models import (
     OrganizationOut,
     QuarantineRequest,
     ReconnectRequest,
+    SalesforceAccountOut,
+    SalesforceAccountRequest,
 )
 from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.context import AuthContext
@@ -86,6 +90,13 @@ from aivs_server.services.circles import (
 from aivs_server.services.directory_groups import DirectoryGroupError, set_directory_group
 from aivs_server.services.enrolment import enrolment_problem
 from aivs_server.services.instance import pause_distribution, resume_distribution
+from aivs_server.services.mail_domain_changes import (
+    MailDomainChangeError,
+    approve_domain_change,
+    open_domain_changes,
+    reject_domain_change,
+    set_salesforce_account,
+)
 from aivs_server.services.mail_domains import (
     MailDomainError,
     add_mail_domain,
@@ -834,6 +845,93 @@ async def map_directory_group(
         detail = "That directory group is mapped to another organisation"
         raise HTTPException(status.HTTP_409_CONFLICT, detail=detail) from exc
     return DirectoryGroupOut(directory_object_id=payload.directory_object_id)
+
+
+@router.put("/orgs/{org_id}/salesforce-account", response_model=SalesforceAccountOut)
+async def link_salesforce_account(
+    org_id: uuid.UUID,
+    payload: SalesforceAccountRequest,
+    ctx: AuthenticatedContext,
+    session: SessionDep,
+) -> SalesforceAccountOut:
+    """Say which Salesforce Account this organisation's mail domains are read from (Q44)."""
+    require(can_record_mail_domains(ctx), "mail_domains_require_isac_membership")
+    organisation = await load_org_for_update(session, org_id)
+    if organisation is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Organisation not found")
+    try:
+        await set_salesforce_account(
+            session,
+            ctx,
+            organisation=organisation,
+            account_id=payload.salesforce_account_id,
+            now=await database_now(session),
+        )
+        await session.commit()
+    except MailDomainChangeError as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        await session.rollback()
+        detail = "That Salesforce Account is linked to another organisation"
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=detail) from exc
+    return SalesforceAccountOut(salesforce_account_id=payload.salesforce_account_id)
+
+
+@router.get("/mail-domain-changes", response_model=MailDomainChangeList)
+async def list_mail_domain_changes(
+    ctx: AuthenticatedContext, session: SessionDep
+) -> MailDomainChangeList:
+    """What the Salesforce sync proposes, and what it found claimed twice (Q44)."""
+    require(can_record_mail_domains(ctx), "mail_domains_require_isac_membership")
+    changes = await open_domain_changes(session)
+    return MailDomainChangeList(
+        changes=[MailDomainChangeOut.model_validate(change) for change in changes]
+    )
+
+
+@router.post("/mail-domain-changes/{change_id}/approve", response_model=MailDomainChangeOut)
+async def approve_mail_domain_change(
+    change_id: uuid.UUID, ctx: AuthenticatedContext, session: SessionDep
+) -> MailDomainChangeOut:
+    """Make a proposed change; 409 if it is not pending, or the domain cannot be recorded."""
+    require(can_record_mail_domains(ctx), "mail_domains_require_isac_membership")
+    try:
+        change = await approve_domain_change(
+            session, ctx, change_id=change_id, now=await database_now(session)
+        )
+        await session.commit()
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Change not found") from exc
+    except (MailDomainChangeError, MailDomainError) as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except IntegrityError as exc:
+        await session.rollback()
+        detail = "That domain was recorded for an organisation a moment ago"
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=detail) from exc
+    return MailDomainChangeOut.model_validate(change)
+
+
+@router.post("/mail-domain-changes/{change_id}/reject", response_model=MailDomainChangeOut)
+async def reject_mail_domain_change(
+    change_id: uuid.UUID, ctx: AuthenticatedContext, session: SessionDep
+) -> MailDomainChangeOut:
+    """Refuse a proposed change; the sync will not propose it again while Salesforce asks."""
+    require(can_record_mail_domains(ctx), "mail_domains_require_isac_membership")
+    try:
+        change = await reject_domain_change(
+            session, ctx, change_id=change_id, now=await database_now(session)
+        )
+        await session.commit()
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Change not found") from exc
+    except MailDomainChangeError as exc:
+        await session.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return MailDomainChangeOut.model_validate(change)
 
 
 @router.post("/orgs/{org_id}/reconnect", response_model=OrganizationOut)

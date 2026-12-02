@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_email_intake_settings.py::test_
 diff --git a/packages/aivs-server/src/aivs_server/config.py b/packages/aivs-server/src/aivs_server/config.py
 --- a/packages/aivs-server/src/aivs_server/config.py
 +++ b/packages/aivs-server/src/aivs_server/config.py
-@@ -692,7 +692,7 @@
+@@ -748,7 +748,7 @@ class Settings(BaseSettings):
      def _unset_intake_is_empty(cls, value: Any) -> Any:
          """The relay's rule, for the same reason: all four are optional, and an
          empty host must read as "no mailbox"."""
@@ -14,4 +14,4 @@ diff --git a/packages/aivs-server/src/aivs_server/config.py b/packages/aivs-serv
 +        return value
  
      @field_validator(
-         "ai_endpoint_url",
+         "salesforce_instance_url",

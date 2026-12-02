@@ -1,0 +1,18 @@
+Mutation M1253: a domain listed for two members is proposed to both
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_domain_claimed_for_two_members_is_a_conflict_for_both_and_a_proposal_for_neither
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_a_conflict_cannot_be_approved_and_names_no_winner
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -108,7 +108,7 @@ def plan_domain_changes(
+         for org_id, domains in claimed.items()
+         for domain in recorded.get(org_id, frozenset()) - domains
+     }
+-    conflicts = {change for change in additions if change.domain in contested}
++    conflicts: set[DomainChange] = set()
+     return DomainPlan(
+         answered=frozenset(claimed),
+         proposals=frozenset((additions - conflicts) | removals),

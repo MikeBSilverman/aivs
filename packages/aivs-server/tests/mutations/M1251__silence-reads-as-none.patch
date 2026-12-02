@@ -1,0 +1,19 @@
+Mutation M1251: an organisation Salesforce did not answer for has every domain proposed for removal
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_mail_domain_changes.py::test_an_organisation_the_source_did_not_answer_for_loses_nothing
+
+diff --git a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+--- a/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
++++ b/packages/aivs-server/src/aivs_server/services/mail_domain_changes.py
+@@ -105,8 +105,8 @@ def plan_domain_changes(
+     }
+     removals = {
+         DomainChange(org_id, domain, _REMOVE)
+-        for org_id, domains in claimed.items()
+-        for domain in recorded.get(org_id, frozenset()) - domains
++        for org_id, domains in recorded.items()
++        for domain in domains - claimed.get(org_id, frozenset())
+     }
+     conflicts = {change for change in additions if change.domain in contested}
+     return DomainPlan(

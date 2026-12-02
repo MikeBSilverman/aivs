@@ -55,6 +55,7 @@ from aivs_server.db.models import (
 from aivs_server.services.circles import remove_circle_member
 from aivs_server.services.count_snapshots import forget_organisation
 from aivs_server.services.documents import close_for_offboarded
+from aivs_server.services.mail_domain_changes import withdraw_open_changes
 from aivs_server.services.quarantine import revoke_credentials
 
 __all__ = ["OffboardingError", "lift_legal_hold", "offboard_org", "set_legal_hold"]
@@ -164,7 +165,10 @@ async def offboard_org(
     organisation.status = OrgStatus.OFFBOARDED
     organisation.contact_email = None
     organisation.digest_email = None
+    # The Account no longer speaks for anyone here, and what it proposed is moot.
+    organisation.salesforce_account_id = None
     await session.flush()
+    await withdraw_open_changes(session, organisation.id, now=now)
     certificates = await revoke_credentials(session, organisation, now, reason="offboarded")
     operators = await _pseudonymise_operators(session, organisation.id)
     memberships = await _close_memberships(session, ctx, organisation.id, now)

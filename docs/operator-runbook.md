@@ -1015,9 +1015,11 @@ Each finding is raised **once per rule window** and goes three ways:
 | `operator_bootstrapped` | The bootstrap command created an operator | Confirm who ran it on the host and why. An unexplained one is a host compromise (§7.5). |
 | `org_offboarded` | Any offboarding | Irreversible: confirm it was the agreed end of membership, not a mistyped quarantine. A stolen membership session offboarding a member is §7.5. |
 | `org_quarantined` | Any quarantine, including self-quarantine | Confirm the member knows, and start reconnection planning. |
+| `mail_domain_change_proposed` | The Salesforce sync proposed adding or removing a member's mail domain (Q44) | Approve or reject it on the Organisations page (`/portal/admin/orgs`). Approve only a domain the member's own records support: it decides where that domain's mail is filed and which SSO identities link to the firm. |
+| `mail_domain_conflict` | Salesforce lists one mail domain for two members | Nobody can approve it here. Find which firm the domain is really (a parent company is the usual cause), correct the Account in Salesforce, and the next sync clears it. |
 | `filer_mismatch` | A filing recorded in a firm's name that no audited creation names (checked over 24 h) | Only SQL on the member path can write one. Treat it as §7.5: find the request in the audit log by time, and do not distribute the submission. |
 | `owner_tag_mismatch` | A submission whose owner tag is not its recorded filer's, or that has no filer (checked over 24 h) | Nobody can act on it as its submitter, so it is inert, not harmful. Treat it as `filer_mismatch` if one was raised for the same submission; otherwise check for a half-finished rekey (§7.4a) and re-run it. |
-| `component_degraded` | A background job (any of `embargo_sweeper`, `webhook_dispatcher`, `notification_digest`, `email_dispatcher`, `published_counts`, `detections`, `triage`, `model_triage`, `email_intake`, `audit_read_summary`) has not succeeded for two of its intervals | Read the app log for that component's exception; `/readyz` names it and the error type. |
+| `component_degraded` | A background job (any of `embargo_sweeper`, `webhook_dispatcher`, `notification_digest`, `email_dispatcher`, `published_counts`, `detections`, `triage`, `model_triage`, `email_intake`, `audit_read_summary`, `salesforce_domains`) has not succeeded for two of its intervals | Read the app log for that component's exception; `/readyz` names it and the error type. |
 
 **Who acts on a proposed quarantine** is the ISAC's choice, set once in
 `AIVS_DETECTION_QUARANTINE_POLICY`:
@@ -1446,6 +1448,54 @@ the issuer's availability, since discovery and keys are fetched at every
 sign-in. To turn it off, unset the issuer and restart: every SSO session is
 refused on its next request, because each request re-checks that its issuer is
 still the configured one.
+
+### 9.11 Mail domains from Salesforce
+
+An ISAC that keeps members' mail domains in Salesforce can have AIVS read them
+hourly instead of typing them (Q44). Salesforce only proposes: nothing read
+there is recorded until membership staff approve it, because a member's
+domains decide where its people's mail is filed and which SSO identities link
+to it (§9.7, §9.10). An unreviewed edit in Salesforce would decide both.
+
+1. In Salesforce, create a connected app with the JWT bearer flow and a
+   certificate whose private key you keep, and a read-only integration user
+   pre-authorised for that app. The user needs read access to Account and to
+   the domain field (`Email_Domains__c` unless you set
+   `AIVS_SALESFORCE_DOMAIN_FIELD`), and nothing else.
+2. Put the private key in a file of its own (PEM, mode 0600, owned by uid
+   10001), and set `AIVS_SALESFORCE_INSTANCE_URL` (your My Domain URL),
+   `AIVS_SALESFORCE_CLIENT_ID`, `AIVS_SALESFORCE_USERNAME` and
+   `AIVS_SALESFORCE_PRIVATE_KEY_PATH` (that file's absolute path) in
+   `deploy/.env`. For a sandbox, also set
+   `AIVS_SALESFORCE_LOGIN_URL=https://test.salesforce.com`.
+3. Bring up the overlay:
+   `docker compose --env-file deploy/.env -f docker-compose.yml -f docker-compose.salesforce.yml up -d`.
+   It refuses to start without all four.
+4. On the Organisations page, give each member its 18-character Account id.
+   Only linked organisations are read; AIVS never creates an organisation
+   from Salesforce.
+5. Each hour, what Salesforce lists differently from what AIVS records appears
+   under "Mail-domain changes from Salesforce" on the same page, and raises
+   `mail_domain_change_proposed` (§9.1). Approve or reject each one.
+
+What the sync does not do, on purpose:
+
+- **Read silence as "none".** An Account Salesforce does not return, or whose
+  field holds anything that is not a domain (the app log names the Account),
+  proposes nothing for that organisation.
+- **Pick a firm.** A domain listed for two members is a conflict for each,
+  raises `mail_domain_conflict`, and cannot be approved. Correct the Accounts
+  in Salesforce; the next sync clears it.
+- **Ask twice.** A rejected change is not proposed again until Salesforce
+  stops listing it. If Salesforce later lists it again, it is a new question.
+- **Move a domain in one step.** A domain moving between members needs the
+  removal approved before the addition; the addition is refused until then.
+
+Relinking an organisation to another Account, or offboarding it, withdraws
+whatever was waiting for it. To stop the sync, remove the overlay and restart;
+nothing already recorded changes. The job is `salesforce_domains` in the
+health registry, so a failing sign-in shows on `/readyz` and as
+`component_degraded`.
 
 ## 10. Things that will bite you
 

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+import httpx
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -88,10 +89,12 @@ from aivs_server.services.detections import detection_rules, run_detections
 from aivs_server.services.email_intake import MailIntake, read_mailbox
 from aivs_server.services.embargo import sweep_due_embargoes
 from aivs_server.services.imap_mailbox import ImapMailbox
+from aivs_server.services.mail_domain_changes import linked_accounts, record_domain_plan
 from aivs_server.services.model_provider import provider_from_settings
 from aivs_server.services.model_triage import model_triage_pending
 from aivs_server.services.posture import publish_postures
 from aivs_server.services.publication import PublicationPausedError
+from aivs_server.services.salesforce import SalesforceLogin, fetch_claimed_domains
 from aivs_server.services.telemetry import publish_telemetry
 from aivs_server.services.triage import triage_pending
 from aivs_server.taxii import router as taxii_router
@@ -256,6 +259,11 @@ def background_components(settings: Settings) -> list[BackgroundComponent]:
             dt.timedelta(seconds=settings.audit_read_summary_interval_seconds),
             _summarise_audit_reads,
         ),
+        BackgroundComponent(
+            "salesforce_domains",
+            dt.timedelta(seconds=settings.salesforce_sync_interval_seconds),
+            lambda: _read_salesforce_domains(settings),
+        ),
     ]
 
 
@@ -307,6 +315,24 @@ async def _read_intake_mailbox(settings: Settings) -> None:
         )
     finally:
         await asyncio.to_thread(mailbox.close)
+
+
+async def _read_salesforce_domains(settings: Settings) -> None:
+    """Propose what Salesforce lists for members' mail domains (Q44). Nothing to do
+    unless the sync is configured.
+
+    Three steps, so no transaction is held open across the network: which
+    Accounts are linked, what Salesforce lists for them, and what to propose.
+    """
+    login = SalesforceLogin.from_settings(settings)
+    if login is None:
+        return
+    async with session_scope() as session:
+        accounts = await linked_accounts(session)
+    async with httpx.AsyncClient(timeout=login.timeout_seconds) as client:
+        claimed = await fetch_claimed_domains(client, login, accounts, now=dt.datetime.now(dt.UTC))
+    async with session_scope() as session:
+        await record_domain_plan(session, claimed=claimed, now=await database_now(session))
 
 
 async def _summarise_audit_reads() -> None:

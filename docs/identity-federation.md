@@ -214,7 +214,10 @@ behaviour lives in the bounds instead:
   tenant.)
 - The address must be in one of the organisation's mail domains, which
   membership staff record (§4). An organisation with none links and creates
-  nobody new.
+  nobody new. An ISAC that keeps the domains in Salesforce can have them read
+  hourly, but each change waits for membership staff to approve it (Q44,
+  SF-105; runbook §9.11), so a CRM edit cannot by itself decide whose people
+  a sign-in may create.
 - The role is always `ANALYST`. Elevation is a deliberate act in AIVS, because
   the directory's groups describe membership, not editorial authority over other
   firms' embargoed content.

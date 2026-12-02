@@ -131,6 +131,15 @@ class AuditAction:
     #: The directory group an SSO group claim is matched against was set,
     #: changed or cleared for one organisation.
     ORG_DIRECTORY_GROUP_SET = "org.directory_group_set"
+    #: The Salesforce Account an organisation's mail domains are read from was
+    #: set, changed or cleared (Q44).
+    ORG_SALESFORCE_ACCOUNT_SET = "org.salesforce_account_set"
+    #: The Salesforce sync proposed a change to a member's mail domains, or
+    #: found one domain claimed for two members; staff approve or reject (Q44).
+    MAIL_DOMAIN_CHANGE_PROPOSED = "mail_domain_change.proposed"
+    MAIL_DOMAIN_CHANGE_CONFLICT = "mail_domain_change.conflict"
+    MAIL_DOMAIN_CHANGE_APPROVED = "mail_domain_change.approved"
+    MAIL_DOMAIN_CHANGE_REJECTED = "mail_domain_change.rejected"
     CERT_REGISTERED = "cert.registered"
     CERT_REVOKED = "cert.revoked"
 

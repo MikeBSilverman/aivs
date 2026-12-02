@@ -1,0 +1,17 @@
+Mutation M1255: a token issued for another Salesforce org is used
+Re-applies: no earlier commit; Q44's Salesforce proposals are new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_salesforce_sync.py::test_a_token_for_another_salesforce_org_reads_nothing
+
+diff --git a/packages/aivs-server/src/aivs_server/services/salesforce.py b/packages/aivs-server/src/aivs_server/services/salesforce.py
+--- a/packages/aivs-server/src/aivs_server/services/salesforce.py
++++ b/packages/aivs-server/src/aivs_server/services/salesforce.py
+@@ -159,7 +159,7 @@ async def _access_token(client: httpx.AsyncClient, login: SalesforceLogin, now:
+         reason = f"sign-in refused ({response.status_code}): {response.text[:200]}"
+         raise SalesforceError(reason)
+     body = response.json()
+-    if body.get("instance_url", "").rstrip("/") != login.instance_url:
++    if not body.get("instance_url"):
+         reason = "sign-in returned a different Salesforce org than salesforce_instance_url"
+         raise SalesforceError(reason)
+     token = body.get("access_token")

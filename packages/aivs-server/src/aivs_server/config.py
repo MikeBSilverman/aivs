@@ -431,6 +431,33 @@ class Settings(BaseSettings):
     email_intake_hourly_limit: int = Field(default=10, ge=1, le=1000)
     email_intake_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
 
+    # -- Mail domains read from Salesforce (services.salesforce, Q44) ---------
+    #: Unset, nothing is read. The ISAC's own org's URL (its My Domain,
+    #: ``https://<name>.my.salesforce.com``); the token's ``instance_url`` must
+    #: equal it, so a credential for another Salesforce org reads nothing.
+    #: Read-only: AIVS never writes to Salesforce, and what it reads is only
+    #: proposed (``services.mail_domain_changes``).
+    salesforce_instance_url: str | None = None
+    #: Where the JWT bearer assertion is presented; a sandbox uses
+    #: ``https://test.salesforce.com``.
+    salesforce_login_url: str = "https://login.salesforce.com"
+    #: The connected app's consumer key, and the read-only integration user it
+    #: acts as.
+    salesforce_client_id: str | None = None
+    salesforce_username: str | None = None
+    #: The connected app's private key (PEM), which signs the token request.
+    #: From ``salesforce_private_key_file`` outside dev, like every other key.
+    salesforce_private_key: SecretStr | None = None
+    salesforce_private_key_file: Path | None = None
+    #: The Account field listing a member's mail domains, separated by commas,
+    #: semicolons or white space. Letters, digits and underscores only, since
+    #: it is written into the query.
+    salesforce_domain_field: str = Field(
+        default="Email_Domains__c", pattern=r"^[A-Za-z][A-Za-z0-9_]{0,79}$"
+    )
+    salesforce_sync_interval_seconds: int = Field(default=3600, ge=300, le=86400)
+    salesforce_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+
     # -- Embargo sweeper ----------------------------------------------------
     embargo_sweep_interval_seconds: int = Field(default=30, ge=5, le=3600)
     #: How often submissions handed to the ISAC are read by the first pass
@@ -684,6 +711,7 @@ class Settings(BaseSettings):
             "email_intake_imap_password",
             "ai_api_key",
             "oidc_member_client_secret",
+            "salesforce_private_key",
         ):
             path = resolved.get(f"{field}_file")
             if not path:
@@ -721,6 +749,27 @@ class Settings(BaseSettings):
         """The relay's rule, for the same reason: all four are optional, and an
         empty host must read as "no mailbox"."""
         return None if value == "" else value
+
+    @field_validator(
+        "salesforce_instance_url",
+        "salesforce_client_id",
+        "salesforce_username",
+        "salesforce_private_key_file",
+        mode="before",
+    )
+    @classmethod
+    def _unset_salesforce_is_empty(cls, value: Any) -> Any:
+        """The relay's rule: all optional, and an empty URL must read as "no sync"."""
+        return None if value == "" else value
+
+    @field_validator("salesforce_instance_url", "salesforce_login_url")
+    @classmethod
+    def _salesforce_is_https(cls, value: str | None) -> str | None:
+        """The token and every member's domains cross this connection."""
+        if value is not None and not value.startswith("https://"):
+            msg = "must be an https URL"
+            raise ValueError(msg)
+        return value.rstrip("/") if value is not None else None
 
     @field_validator(
         "ai_endpoint_url",
@@ -787,6 +836,7 @@ class Settings(BaseSettings):
             *self._sso_violations(),
             *self._smtp_violations(),
             *self._email_intake_violations(),
+            *self._salesforce_violations(),
             *self._model_violations(),
         ]
         if violations:
@@ -871,6 +921,29 @@ class Settings(BaseSettings):
         }
         violations.extend(
             f"{name} (required when email_intake_imap_host is set)"
+            for name, value in required.items()
+            if value is None
+        )
+        return violations
+
+    def _salesforce_violations(self) -> list[str]:
+        """A sync named without what it needs to sign in, or with its key in the
+        environment."""
+        violations = []
+        if self.salesforce_private_key is not None and self.salesforce_private_key_file is None:
+            violations.append(
+                "salesforce_private_key (read it from salesforce_private_key_file, "
+                "not the environment)"
+            )
+        if self.salesforce_instance_url is None:
+            return violations
+        required = {
+            "salesforce_client_id": self.salesforce_client_id,
+            "salesforce_username": self.salesforce_username,
+            "salesforce_private_key": self.salesforce_private_key,
+        }
+        violations.extend(
+            f"{name} (required when salesforce_instance_url is set)"
             for name, value in required.items()
             if value is None
         )

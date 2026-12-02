@@ -146,6 +146,22 @@ def test_the_public_listener_passes_the_member_portal_to_the_application(stack, 
     assert response.text != NOT_SERVED
 
 
+@pytest.mark.requirement("SF-108")
+def test_the_public_listener_passes_scim_users_alone_to_the_application(stack):
+    """The directory's door through the real proxy: the user resource reaches the
+    application, which refuses a caller without the directory's token (401,
+    whether or not SCIM is configured, and it is not on this stack); the rest
+    of SCIM is nginx's 404."""
+    with stack.public_client() as client:
+        users = client.get("/scim/v2/Users", headers={"authorization": "Bearer not-the-token"})
+        groups = client.get("/scim/v2/Groups")
+
+    assert users.status_code == 401
+    assert users.headers["content-type"].startswith("application/scim+json")
+    assert groups.status_code == 404
+    assert groups.text == NOT_SERVED
+
+
 @pytest.mark.requirement("SF-65")
 def test_a_certificate_bound_session_is_worth_nothing_on_the_public_listener(stack, isac_bearer):
     """The ISAC operator's own session, with its certificate offered too: the

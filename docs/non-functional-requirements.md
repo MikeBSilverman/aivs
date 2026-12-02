@@ -68,18 +68,19 @@ table above under the same id, in the same commit as the test.
 a target still listed here, so a target cannot be proved and stay labelled
 unproven, and refuses an id listed in both tables.
 
-Figures marked *proposed* were written on 2026-12-01 when the build plan's
-own figures were no longer available; they await the owner's confirmation and
-may change before a test pins them.
+The performance and recovery figures were written on 2026-12-01, when the
+build plan's own figures were no longer available, and confirmed by the owner
+the same day (Mike, 2026-12-01). An ISAC that needs a recovery point under 24
+hours adds WAL archiving (NFR-A1); the figure changes only if a pilot asks.
 
 | Id | Target | How it will be proved | Status |
 | --- | --- | --- | --- |
 | NFR-P1 | One instance serves about 250 organisations, 5,000 vulnerabilities and 50,000 STIX objects a year, and three years of that history, on one host of 8 vCPU and 32 GB with PostgreSQL on the same host. | A load fixture seeded at three years' volume, run in CI weekly. | Plan |
-| NFR-P2 | A TAXII `objects` poll of one page (default limit) at NFR-P1's volume answers in under 500 ms at p99, with 250 collectors polling every 5 minutes; `deployment-topology.md`'s monitoring table already alerts at p99 > 500 ms. | The load fixture, plus a query-plan test that the keyset index serves the poll (no sequential scan). | Proposed |
-| NFR-P3 | A distribution of one submission to a circle of 250 members commits in under 2 s, including visibility rows, audit and notifications queued. | The load fixture. | Proposed |
-| NFR-P4 | Search (SF-11) answers in under 1 s at p95 at NFR-P1's volume. | The load fixture. | Proposed |
-| NFR-A1 | Recovery point: no more than 24 hours of committed data is lost to a total loss of the host, from the nightly full backup the runbook prescribes; an ISAC that needs less adds WAL archiving. | A restore drill in e2e: back up, destroy, restore, and compare the audit log's hash chain and row counts. | Proposed |
-| NFR-A2 | Recovery time: a restore from backup to a serving instance takes under 4 hours by the runbook's steps, by someone who has not done it before. | The restore drill, timed, and the runbook test reading the steps (`test_deployment_contract.py`). | Proposed |
-| NFR-A4 | A restart of the application container loses no accepted request and no scheduled release: a request is either committed or refused to its caller, and an embargo due during the restart is visible on its time (NFR-A3 covers the sweeper). | An e2e test that restarts the app mid-run. | Proposed |
+| NFR-P2 | A TAXII `objects` poll of one page (default limit) at NFR-P1's volume answers in under 500 ms at p99, with 250 collectors polling every 5 minutes; `deployment-topology.md`'s monitoring table already alerts at p99 > 500 ms. | The load fixture, plus a query-plan test that the keyset index serves the poll (no sequential scan). | Decided (Mike, 2026-12-01) |
+| NFR-P3 | A distribution of one submission to a circle of 250 members commits in under 2 s, including visibility rows, audit and notifications queued. | The load fixture. | Decided (Mike, 2026-12-01) |
+| NFR-P4 | Search (SF-11) answers in under 1 s at p95 at NFR-P1's volume. | The load fixture. | Decided (Mike, 2026-12-01) |
+| NFR-A1 | Recovery point: no more than 24 hours of committed data is lost to a total loss of the host, from the nightly full backup the runbook prescribes; an ISAC that needs less adds WAL archiving. | A restore drill in e2e: back up, destroy, restore, and compare the audit log's hash chain and row counts. | Decided (Mike, 2026-12-01) |
+| NFR-A2 | Recovery time: a restore from backup to a serving instance takes under 4 hours by the runbook's steps, by someone who has not done it before. | The restore drill, timed, and the runbook test reading the steps (`test_deployment_contract.py`). | Decided (Mike, 2026-12-01) |
+| NFR-A4 | A restart of the application container loses no accepted request and no scheduled release: a request is either committed or refused to its caller, and an embargo due during the restart is visible on its time (NFR-A3 covers the sweeper). | An e2e test that restarts the app mid-run. | Decided (Mike, 2026-12-01) |
 | NFR-T1 | The stack runs as shipped on Docker Engine 28 and Compose 2.33 or later on Linux x86-64 (Mike, 2026-10-15), with no host package beyond Docker. | The e2e job, run against the floor versions as well as the latest. | Decided |
 | NFR-T2 | The container image builds reproducibly from the lockfile: the same commit gives the same Python dependency set and SBOM (CLAUDE.md section 2, SBOM). | A CI step comparing two builds' SBOMs. | Decided |

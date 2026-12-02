@@ -211,6 +211,7 @@ async def test_the_sweeper_decides_what_is_due_on_the_database_clock(
 # Readers
 # ---------------------------------------------------------------------------
 @pytest.mark.requirement("SF-10")
+@pytest.mark.first_line_only
 async def test_a_reader_ahead_of_the_writers_neither_shows_an_embargo_nor_skips_a_row(
     client,
     session,
@@ -257,6 +258,7 @@ async def test_a_reader_ahead_of_the_writers_neither_shows_an_embargo_nor_skips_
     assert {item["name"] for item in second.json().get("objects", [])} == {"distributed next"}
 
 
+@pytest.mark.first_line_only
 async def test_the_portal_dashboard_lists_no_embargo_early_on_a_fast_clock(
     client,
     session,

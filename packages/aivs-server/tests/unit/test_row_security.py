@@ -158,10 +158,14 @@ async def test_with_no_claim_the_member_login_reads_nothing(member_engine, world
 # ---------------------------------------------------------------------------
 @pytest.mark.requirement("SF-112")
 async def test_an_unsigned_organisation_id_reads_nothing(member_engine, world):
-    """What injected SQL can do: set the setting to whatever it likes."""
-    forged = f"v1|{world['alpha'].id}|0|{int(time.time()) + 60}|{'0' * 64}"
+    """What injected SQL can do: set the setting to whatever it likes. Right in
+    every part but the signature, so only the signature can refuse it."""
 
-    assert await names_read(member_engine, set_claim(forged)) == set()
+    def forged(connection: Connection) -> None:
+        claim = f"v1|{world['alpha'].id}|{backend_pid(connection)}|{int(time.time()) + 60}"
+        set_claim(f"{claim}|{'0' * 64}")(connection)
+
+    assert await names_read(member_engine, forged) == set()
 
 
 @pytest.mark.requirement("SF-112")

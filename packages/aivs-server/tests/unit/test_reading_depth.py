@@ -141,6 +141,7 @@ async def test_the_guided_page_names_no_stix_type_and_no_stix_id_through_the_rou
 
 
 @pytest.mark.requirement("SF-8")
+@pytest.mark.first_line_only
 async def test_the_technical_record_shows_the_latest_version_the_reader_can_see(client, case):
     """The vendor revises the open fix, but distributes the revision only to the
     narrow circle the reader is not in. The record shows the version the reader

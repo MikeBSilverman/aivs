@@ -209,6 +209,7 @@ async def test_a_members_statement_counts_the_pages_that_say_what_to_do(client, 
 
 @pytest.mark.db
 @pytest.mark.requirement("SF-109")
+@pytest.mark.first_line_only
 async def test_a_fix_shared_in_a_circle_the_member_is_not_in_does_not_count_for_it(
     client, shared, isac, make_circle, join_circle
 ):

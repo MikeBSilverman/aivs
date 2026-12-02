@@ -115,6 +115,7 @@ def _by_key(response) -> set[tuple[str, str]]:
 
 
 @pytest.mark.requirement("SF-47")
+@pytest.mark.first_line_only
 async def test_a_member_is_shown_only_duplicates_it_could_already_see(client, world):
     found = await client.get(world["url"], headers=world["filer"])
     assert found.status_code == 200, found.text

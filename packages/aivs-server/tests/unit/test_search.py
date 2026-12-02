@@ -83,6 +83,7 @@ async def test_a_member_finds_what_was_shared_with_it(client, world, publish):
     assert set(body["hits"][0]) == {"stix_id", "type", "name", "tlp", "shared_at", "modified"}
 
 
+@pytest.mark.first_line_only
 async def test_words_found_only_in_another_circle_answer_exactly_as_no_match(
     client, world, publish
 ):
@@ -97,6 +98,7 @@ async def test_words_found_only_in_another_circle_answer_exactly_as_no_match(
     assert after.json() == {"hits": [], "more": False}
 
 
+@pytest.mark.first_line_only
 async def test_hidden_matches_never_take_a_visible_matchs_place(client, world, publish):
     """A match decided before visibility would fill the page with what the
     reader cannot see, and say "more" because of it."""
@@ -110,6 +112,7 @@ async def test_hidden_matches_never_take_a_visible_matchs_place(client, world, p
     assert answered.json()["more"] is False
 
 
+@pytest.mark.first_line_only
 async def test_embargoed_content_is_not_found_until_its_release(client, world, publish):
     later = dt.datetime.now(dt.UTC) + dt.timedelta(days=3)
     await publish(world["filer"], world["shared"], name="Valve embargoed", date_added=later)
@@ -282,6 +285,7 @@ async def test_the_page_links_a_vulnerability_to_its_page(client, world, publish
     assert "Everything distributed to your firm." in page.text
 
 
+@pytest.mark.first_line_only
 async def test_the_page_answers_hidden_matches_exactly_as_no_match(
     client, world, publish, reader_browser
 ):

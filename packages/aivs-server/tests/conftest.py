@@ -387,6 +387,10 @@ async def _schema(engine: Any) -> AsyncIterator[None]:
         await _refuse_to_wait_on_another_run(connection)
         await _drop_guard_policies(connection)
         await connection.run_sync(Base.metadata.drop_all)
+        # The guard's functions too: CREATE OR REPLACE keeps a function's
+        # grants, so a database reused from an earlier run kept that run's
+        # REVOKE, and a proof that the grants step revokes survived on it.
+        await connection.execute(text("DROP SCHEMA IF EXISTS aivs_guard CASCADE"))
         await connection.run_sync(Base.metadata.create_all)
         await connection.execute(text(_DENY_MUTATION_FUNCTION))
         for table in _APPEND_ONLY_TABLES:
@@ -569,6 +573,44 @@ _ALL_TABLES = (
     "submission_milestones",
     "count_snapshots",
 )
+
+
+#: Applied to the member login for a ``first_line_only`` test, beside its real
+#: policies; permissive policies are OR-ed, so it reads every row.
+_FIRST_LINE_ONLY = "aivs_test_first_line_only"
+
+
+@pytest.fixture(autouse=True)
+async def first_line_only(request: pytest.FixtureRequest, engine: Any, _schema: None):
+    """For a test marked ``first_line_only``, let the member login read every row.
+
+    Two lines guard what a member reads: the application's visibility clause,
+    and row-level security behind it (R32, ``db.row_security``). A test of the
+    clause run with both on cannot fail when the clause is wrong, because the
+    policies hide the row anyway, and seventeen mutation proofs of the clause
+    survived when the policies arrived. Those tests are marked, so they prove
+    the clause alone; ``unit/test_row_security.py`` proves the policies.
+    """
+    if request.node.get_closest_marker("first_line_only") is None:
+        yield
+        return
+    async with engine.begin() as connection:
+        for table in GUARDED_TABLES:
+            await connection.execute(text(f"DROP POLICY IF EXISTS {_FIRST_LINE_ONLY} ON {table}"))
+            await connection.execute(
+                text(
+                    f"CREATE POLICY {_FIRST_LINE_ONLY} ON {table} FOR SELECT "
+                    f'TO "{TEST_MEMBER_ROLE}" USING (true)'
+                )
+            )
+    try:
+        yield
+    finally:
+        async with engine.begin() as connection:
+            for table in GUARDED_TABLES:
+                await connection.execute(
+                    text(f"DROP POLICY IF EXISTS {_FIRST_LINE_ONLY} ON {table}")
+                )
 
 
 @pytest.fixture(autouse=True)

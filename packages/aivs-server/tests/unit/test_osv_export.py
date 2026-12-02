@@ -303,6 +303,7 @@ async def test_a_member_exports_what_is_shared_with_it(client, case):
 
 @pytestdb
 @pytest.mark.requirement("SF-86")
+@pytest.mark.first_line_only
 async def test_a_condition_shared_only_elsewhere_exports_nothing(client, case):
     """The symbols are in a circle the reader is not in: it is told why, and
     the reason is the one any unestablished view gets."""

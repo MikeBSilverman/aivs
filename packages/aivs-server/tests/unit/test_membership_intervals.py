@@ -40,6 +40,7 @@ async def _objects(client, collection, pem) -> set[str]:
 
 
 @pytest.mark.requirement("SF-43")
+@pytest.mark.first_line_only
 async def test_a_rejoining_member_reads_both_intervals_and_not_the_gap(
     client, make_org, make_cert, make_circle, make_collection, publish, session
 ):

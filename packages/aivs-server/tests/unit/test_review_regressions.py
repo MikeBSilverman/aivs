@@ -317,6 +317,7 @@ async def test_a_peer_cannot_take_over_the_default_feed_for_a_shared_stix_id(
 # Joining a circle grants participation, not the archive
 # ---------------------------------------------------------------------------
 @pytest.mark.db
+@pytest.mark.first_line_only
 async def test_a_new_member_does_not_receive_the_circles_back_catalogue(
     client, make_org, make_cert, make_circle, make_collection, join_circle, publish
 ):

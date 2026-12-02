@@ -223,6 +223,7 @@ async def case(client, isac, make_org, make_cert, make_circle, join_circle):
 
 
 @pytest.mark.requirement("SF-8")
+@pytest.mark.first_line_only
 async def test_a_member_outside_the_fixs_circle_is_not_told_a_fix_exists(client, case):
     seen = await client.get(case["url"], headers=case["reader"])
     assert seen.status_code == 200, seen.text

@@ -233,6 +233,7 @@ markers = [
     "authz: authorization matrix test -- the deny-by-default proof",
     "conformance: TAXII 2.1 / STIX 2.1 specification conformance test",
     "abuse: an adversary's sequence of requests, asserting the step at which it is noticed or refused",
+    "first_line_only: the member login reads every row, so the test proves the application's visibility clause alone, not row-level security behind it (R32)",
     "requirement(id): pins a row of docs/security-requirements.md or docs/non-functional-requirements.md; checked both ways by tests/test_requirements_pinned.py",
 ]
 filterwarnings = [

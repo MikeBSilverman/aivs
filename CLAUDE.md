@@ -308,6 +308,16 @@ green", and the proof looked like a gap in the tests rather than in the
 patch (T1, slice 3c). Move the call, keep the name: a patch re-applies the
 defect, and a fixture failing is not the defect.
 
+**A second line of defence silences the first line's proofs.** Row-level
+security (R32) hides from the member login whatever the application's clause
+would wrongly have shown, so seventeen proofs that delete part of the clause
+survived the day the policies landed: the test still saw the right rows. They
+were not retired, nor was the clause: the tests of the clause are marked
+`first_line_only`, which gives the member login a permissive policy for that
+test alone, and the policies have tests of their own. When a new guard covers
+an old one, run the full mutation set, and give each line tests that hold
+with the other switched off.
+
 **A proof is retired only with the code it guards, and never for being
 covered.** When a commit removes a code path by design, its proof goes in
 that commit, the message says why and names the proof that still covers the

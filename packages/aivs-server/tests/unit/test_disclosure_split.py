@@ -159,6 +159,7 @@ async def refusal_for(client, pem, target):
 
 
 @pytest.mark.requirement("SF-47")
+@pytest.mark.first_line_only
 async def test_an_invisible_target_and_an_absent_one_are_refused_identically(
     client, session, world
 ):
@@ -262,6 +263,7 @@ async def join_circle_of(world, org):
 
 
 @pytest.mark.requirement("SF-47")
+@pytest.mark.first_line_only
 async def test_an_embargoed_vendor_opinion_gives_the_ingest_answer_no_opinion_gives(
     client, session, world
 ):
@@ -291,6 +293,7 @@ async def test_an_embargoed_vendor_opinion_gives_the_ingest_answer_no_opinion_gi
 
 
 @pytest.mark.requirement("SF-47")
+@pytest.mark.first_line_only
 async def test_a_vendor_opinion_outside_the_members_circles_gives_the_answer_none_gives(
     client, session, world, make_circle
 ):
@@ -308,6 +311,7 @@ async def test_a_vendor_opinion_outside_the_members_circles_gives_the_answer_non
 
 
 @pytest.mark.requirement("SF-47")
+@pytest.mark.first_line_only
 async def test_a_vendor_placed_only_where_the_member_cannot_read_gives_the_answer_none_gives(
     client, session, world, make_circle
 ):

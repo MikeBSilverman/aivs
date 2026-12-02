@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_one_clock.py::test_distribution
 diff --git a/packages/aivs-server/src/aivs_server/services/distribution.py b/packages/aivs-server/src/aivs_server/services/distribution.py
 --- a/packages/aivs-server/src/aivs_server/services/distribution.py
 +++ b/packages/aivs-server/src/aivs_server/services/distribution.py
-@@ -279,8 +279,8 @@ async def distribute_submission(
+@@ -462,8 +462,8 @@ async def distribute_submission(
      """
      # The lock first, and the clock is the database's, read under it: see
      # services.publication. ``now`` is injectable for tests only.
@@ -15,5 +15,5 @@ diff --git a/packages/aivs-server/src/aivs_server/services/distribution.py b/pac
 +    await hold_publication_lock(session, refuse_while_paused=True)
 +    now = now or dt.datetime.now(dt.UTC)
  
-     if submission.state is not SubmissionState.VALIDATED:
-         msg = (
+     _require_validated(submission)
+     release_at = await _requested_release(session, release_at, vendor_org_id, now)

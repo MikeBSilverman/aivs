@@ -6,7 +6,7 @@ Expect red: packages/aivs-server/tests/unit/test_publication_guards.py::test_a_d
 diff --git a/packages/aivs-server/src/aivs_server/services/distribution.py b/packages/aivs-server/src/aivs_server/services/distribution.py
 --- a/packages/aivs-server/src/aivs_server/services/distribution.py
 +++ b/packages/aivs-server/src/aivs_server/services/distribution.py
-@@ -299,7 +299,7 @@ async def distribute_submission(
+@@ -338,7 +338,7 @@ def _visibility_stamp(release_at: dt.datetime | None, now: dt.datetime) -> tuple
      # last object again on every poll. Never earlier than the next millisecond:
      # see earliest_publication_instant.
      earliest = earliest_publication_instant(now)

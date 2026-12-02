@@ -322,6 +322,123 @@ async def _resolve_target_circles(
     return circles
 
 
+def _require_validated(submission: Submission) -> None:
+    if submission.state is not SubmissionState.VALIDATED:
+        msg = (
+            f"only a validated submission may be distributed; this one is "
+            f"'{submission.state.value}'"
+        )
+        raise DistributionError(msg)
+
+
+def _visibility_stamp(release_at: dt.datetime | None, now: dt.datetime) -> tuple[dt.datetime, bool]:
+    """The ``date_added`` every row of this distribution carries, and whether it is an embargo."""
+    # Truncated because TAXII timestamps carry milliseconds. Without this a
+    # member echoing X-TAXII-Date-Added-Last back as added_after receives the
+    # last object again on every poll. Never earlier than the next millisecond:
+    # see earliest_publication_instant.
+    earliest = earliest_publication_instant(now)
+    requested = truncate_to_taxii_precision(release_at) if release_at else earliest
+    date_added = max(requested, earliest)
+    # Held past the earliest instant, not merely past `now`: every stamp is at
+    # least a millisecond ahead of `now`, and testing against `now` recorded
+    # every immediate distribution as an embargo, which the sweeper then
+    # "released" and announced to every member a second time.
+    embargoed = date_added > earliest
+    return date_added, embargoed
+
+
+async def _objects_to_distribute(session: AsyncSession, submission: Submission) -> list[StixObject]:
+    objects = list(
+        (await session.execute(select(StixObject).where(StixObject.submission_id == submission.id)))
+        .scalars()
+        .all()
+    )
+    if not objects:
+        msg = "submission carries no STIX objects to distribute"
+        raise DistributionError(msg)
+    return objects
+
+
+async def _already_live(
+    session: AsyncSession, circles: Sequence[Circle], objects: Sequence[StixObject]
+) -> set[tuple[uuid.UUID, uuid.UUID]]:
+    """(circle, object) pairs already distributed, so a re-distribution delivers nothing twice.
+
+    Scoped to this submission's own StixObject ids, deliberately. An earlier
+    version keyed this on (circle, stix_id, modified) across every submission,
+    which conflicted with the per-submission uniqueness of stix_objects: two
+    organisations may legitimately hold the same stix_id, so one member's
+    object would suppress another's and circle members would receive whichever
+    arrived first, under an id that claims to be the other. Matching on the
+    concrete object id cannot do that, and the unique constraint on
+    (stix_object_id, circle_id) is what actually prevents double delivery.
+    """
+    rows = await session.execute(
+        select(Distribution.circle_id, Distribution.stix_object_id).where(
+            Distribution.circle_id.in_([circle.id for circle in circles]),
+            Distribution.stix_object_id.in_([stored.id for stored in objects]),
+        )
+    )
+    return {(circle_id, stix_object_id) for circle_id, stix_object_id in rows.all()}
+
+
+async def _write_visibility_rows(
+    session: AsyncSession,
+    submission: Submission,
+    circles: Sequence[Circle],
+    objects: Sequence[StixObject],
+    *,
+    date_added: dt.datetime,
+) -> tuple[int, int]:
+    """Add a row per (circle, object) not already live. Returns (written, skipped)."""
+    already = await _already_live(session, circles, objects)
+    pairs = [(circle, stored) for circle in circles for stored in objects]
+    new_pairs = [
+        (circle, stored) for circle, stored in pairs if (circle.id, stored.id) not in already
+    ]
+    for circle, stored in new_pairs:
+        session.add(
+            Distribution(
+                stix_object_id=stored.id,
+                circle_id=circle.id,
+                submission_id=submission.id,
+                date_added=date_added,
+            )
+        )
+    return len(new_pairs), len(pairs) - len(new_pairs)
+
+
+async def _record_distributed(
+    session: AsyncSession,
+    ctx: AuthContext,
+    submission: Submission,
+    circles: Sequence[Circle],
+    result: DistributionResult,
+    *,
+    objects: int,
+    vendor_org_id: uuid.UUID | None,
+) -> None:
+    await record(
+        session,
+        action=AuditAction.SUBMISSION_DISTRIBUTED,
+        ctx=ctx,
+        resource_type="submission",
+        resource_id=str(submission.id),
+        details={
+            "circles": sorted(str(circle.id) for circle in circles),
+            "circle_slugs": sorted(circle.slug for circle in circles),
+            "objects": objects,
+            "rows_written": result.rows_written,
+            "rows_skipped": result.rows_skipped,
+            "date_added": result.date_added.isoformat(),
+            "embargoed": result.embargoed,
+            "anonymous": submission.distribute_anonymously,
+            "coordinated_with": str(vendor_org_id) if vendor_org_id else None,
+        },
+    )
+
+
 async def distribute_submission(
     session: AsyncSession,
     ctx: AuthContext,
@@ -348,90 +465,24 @@ async def distribute_submission(
     locked_at = await hold_publication_lock(session, refuse_while_paused=True)
     now = now or locked_at
 
-    if submission.state is not SubmissionState.VALIDATED:
-        msg = (
-            f"only a validated submission may be distributed; this one is "
-            f"'{submission.state.value}'"
-        )
-        raise DistributionError(msg)
-
+    _require_validated(submission)
     release_at = await _requested_release(session, release_at, vendor_org_id, now)
     _validate_release_time(release_at, now)
     waiting = awaiting_confirmation_problem(submission, now)
     if waiting is not None:
         raise DistributionError(waiting)
-
-    # Truncated because TAXII timestamps carry milliseconds. Without this a
-    # member echoing X-TAXII-Date-Added-Last back as added_after receives the
-    # last object again on every poll. Never earlier than the next millisecond:
-    # see earliest_publication_instant.
-    earliest = earliest_publication_instant(now)
-    requested = truncate_to_taxii_precision(release_at) if release_at else earliest
-    date_added = max(requested, earliest)
-    # Held past the earliest instant, not merely past `now`: every stamp is at
-    # least a millisecond ahead of `now`, and testing against `now` recorded
-    # every immediate distribution as an embargo, which the sweeper then
-    # "released" and announced to every member a second time.
-    embargoed = date_added > earliest
+    date_added, embargoed = _visibility_stamp(release_at, now)
 
     circles = await _resolve_target_circles(session, submission, circle_ids)
-    found = {circle.id for circle in circles}
-
-    objects = list(
-        (await session.execute(select(StixObject).where(StixObject.submission_id == submission.id)))
-        .scalars()
-        .all()
-    )
-    if not objects:
-        msg = "submission carries no STIX objects to distribute"
-        raise DistributionError(msg)
-
+    objects = await _objects_to_distribute(session, submission)
     filer = await filer_known_to(session, key, ctx, submission)
     await _refuse_content_problems(session, submission, objects, filer, key, now=now)
     await _apply_attribution(session, submission, objects, filer)
     _stamp_markings(submission, objects)
 
-    # Rows for *these* objects that are already live in a target circle, so a
-    # re-distribution of the same submission does not deliver it twice.
-    #
-    # Scoped to this submission's own StixObject ids, deliberately. An earlier
-    # version keyed this on (circle, stix_id, modified) across every submission,
-    # which conflicted with the per-submission uniqueness of stix_objects: two
-    # organisations may legitimately hold the same stix_id, so one member's
-    # object would suppress another's and circle members would receive whichever
-    # arrived first, under an id that claims to be the other. Matching on the
-    # concrete object id cannot do that, and the unique constraint on
-    # (stix_object_id, circle_id) is what actually prevents double delivery.
-    object_ids = [stored.id for stored in objects]
-    already = {
-        (circle_id, stix_object_id)
-        for circle_id, stix_object_id in (
-            await session.execute(
-                select(Distribution.circle_id, Distribution.stix_object_id).where(
-                    Distribution.circle_id.in_(list(found)),
-                    Distribution.stix_object_id.in_(object_ids),
-                )
-            )
-        ).all()
-    }
-
-    rows_written = 0
-    rows_skipped = 0
-    for circle in circles:
-        for stored in objects:
-            if (circle.id, stored.id) in already:
-                rows_skipped += 1
-                continue
-            session.add(
-                Distribution(
-                    stix_object_id=stored.id,
-                    circle_id=circle.id,
-                    submission_id=submission.id,
-                    date_added=date_added,
-                )
-            )
-            rows_written += 1
-
+    rows_written, rows_skipped = await _write_visibility_rows(
+        session, submission, circles, objects, date_added=date_added
+    )
     if embargoed:
         # A future visibility timestamp is an embargo; record it so the operator
         # console and the audit trail can say so. The record is bookkeeping --
@@ -439,7 +490,6 @@ async def distribute_submission(
         await record_embargo(
             session, submission_id=submission.id, release_at=date_added, vendor_org_id=vendor_org_id
         )
-
     if rows_written == 0:
         # Every object was already live in every target circle. Reporting
         # success here would tell an operator a distribution went out when
@@ -451,29 +501,14 @@ async def distribute_submission(
         )
         raise DistributionError(msg)
 
-    await record(
-        session,
-        action=AuditAction.SUBMISSION_DISTRIBUTED,
-        ctx=ctx,
-        resource_type="submission",
-        resource_id=str(submission.id),
-        details={
-            "circles": sorted(str(circle.id) for circle in circles),
-            "circle_slugs": sorted(circle.slug for circle in circles),
-            "objects": len(objects),
-            "rows_written": rows_written,
-            "rows_skipped": rows_skipped,
-            "date_added": date_added.isoformat(),
-            "embargoed": embargoed,
-            "anonymous": submission.distribute_anonymously,
-            "coordinated_with": str(vendor_org_id) if vendor_org_id else None,
-        },
-    )
-
-    return DistributionResult(
+    result = DistributionResult(
         circles=[circle.id for circle in circles],
         date_added=date_added,
         embargoed=embargoed,
         rows_written=rows_written,
         rows_skipped=rows_skipped,
     )
+    await _record_distributed(
+        session, ctx, submission, circles, result, objects=len(objects), vendor_org_id=vendor_org_id
+    )
+    return result

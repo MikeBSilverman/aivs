@@ -6,11 +6,11 @@ Expect red: packages/aivs-server/tests/unit/test_markings.py::test_every_distrib
 diff --git a/packages/aivs-server/src/aivs_server/services/distribution.py b/packages/aivs-server/src/aivs_server/services/distribution.py
 --- a/packages/aivs-server/src/aivs_server/services/distribution.py
 +++ b/packages/aivs-server/src/aivs_server/services/distribution.py
-@@ -358,7 +358,6 @@
+@@ -478,7 +478,6 @@ async def distribute_submission(
      filer = await filer_known_to(session, key, ctx, submission)
      await _refuse_content_problems(session, submission, objects, filer, key, now=now)
      await _apply_attribution(session, submission, objects, filer)
 -    _stamp_markings(submission, objects)
  
-     # Rows for *these* objects that are already live in a target circle, so a
-     # re-distribution of the same submission does not deliver it twice.
+     rows_written, rows_skipped = await _write_visibility_rows(
+         session, submission, circles, objects, date_added=date_added

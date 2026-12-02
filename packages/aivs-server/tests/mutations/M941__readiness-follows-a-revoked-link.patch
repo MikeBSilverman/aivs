@@ -4,10 +4,9 @@ Re-applies: readiness's related ids before review H2-3 (any visible version)
 Expect red: packages/aivs-server/tests/unit/test_vulnerability_page.py::test_a_revoked_link_connects_its_fix_to_nothing_now_but_stays_in_the_record
 
 diff --git a/packages/aivs-server/src/aivs_server/services/readiness.py b/packages/aivs-server/src/aivs_server/services/readiness.py
-index 06c92d4..204dab3 100644
 --- a/packages/aivs-server/src/aivs_server/services/readiness.py
 +++ b/packages/aivs-server/src/aivs_server/services/readiness.py
-@@ -27,7 +27,7 @@ from aivs_server.db.models import StixObject
+@@ -30,7 +30,7 @@ from aivs_server.services.exploitability import ExploitabilityStatus, exploitabi
  from aivs_server.services.guidance import review_lapsed, stated_review_by
  from aivs_server.services.visible import (
      VulnerabilityNotVisibleError,
@@ -16,8 +15,8 @@ index 06c92d4..204dab3 100644
      require_visible_vulnerability,
      visible_objects,
  )
-@@ -214,7 +214,7 @@ async def readiness_for(
-     visible = visible_objects(ctx, now)
+@@ -244,7 +244,7 @@ async def readiness_in(
+     """
      await require_visible_vulnerability(session, visible, vulnerability_stix_id)
  
 -    related_ids = await related_stix_ids(session, visible, vulnerability_stix_id)

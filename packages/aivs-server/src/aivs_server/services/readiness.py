@@ -19,8 +19,9 @@ import datetime as dt
 import enum
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Final
+from typing import Any, Final
 
+from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aivs_server.auth.context import AuthContext
@@ -41,6 +42,7 @@ __all__ = [
     "VulnerabilityNotVisibleError",
     "assess",
     "readiness_for",
+    "readiness_in",
 ]
 
 
@@ -228,7 +230,18 @@ async def readiness_for(
     the same scope: a relationship the caller can see does not grant the
     object at its other end.
     """
-    visible = visible_objects(ctx, now)
+    return await readiness_in(session, visible_objects(ctx, now), vulnerability_stix_id, now=now)
+
+
+async def readiness_in(
+    session: AsyncSession, visible: Select[Any], vulnerability_stix_id: str, *, now: dt.datetime
+) -> Readiness:
+    """Readiness of one vulnerability over the objects ``visible`` selects.
+
+    ``visible`` is the whole scope: the vulnerability, its relationships and
+    the objects they name are all read through it, so a caller passes the
+    scope its reader is entitled to and nothing wider.
+    """
     await require_visible_vulnerability(session, visible, vulnerability_stix_id)
 
     related_ids = await related_stix_ids(session, visible, vulnerability_stix_id)

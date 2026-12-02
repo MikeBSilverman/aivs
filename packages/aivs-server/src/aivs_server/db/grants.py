@@ -39,6 +39,11 @@ fail-closed, and it is reported as such: the engine raises
 the table and the operation (runbook section 10). The fix is a test that runs
 the path and a line here, not a grant made by hand, which the next migration
 run takes back.
+
+Neither list limits *rows*. Both steps also make the row-level security
+policies of ``db.row_security``, which name these roles: the staff login
+reads every row of a guarded table, and the member login only what the
+transaction's signed claim lets its organisation read (R32).
 """
 
 from __future__ import annotations
@@ -50,6 +55,8 @@ from typing import Final
 
 from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from aivs_server.db.row_security import member_policy_statements, staff_policy_statements
 
 __all__ = [
     "APP_ROLE_ENV_VAR",
@@ -159,7 +166,10 @@ class UnsafeAppRoleError(RuntimeError):
 def grant_app_role(connection: Connection, role: str) -> None:
     """Refuse an unsafe ``role``; otherwise grant it the application's privileges."""
     _refuse_unsafe_role(connection, role)
-    for statement in _grant_statements(role, _append_only_tables(connection)):
+    statements = _grant_statements(role, _append_only_tables(connection))
+    # Every row of the guarded tables, as before row-level security (R32).
+    statements += staff_policy_statements(role)
+    for statement in statements:
         connection.execute(text(statement))
 
 
@@ -189,6 +199,9 @@ def grant_member_role(connection: Connection, role: str, *, staff_role: str) -> 
     statements += _member_grant_statements(
         role, _existing_tables(connection), _owned_sequences(connection)
     )
+    # What it reads of the guarded tables is the acting firm's, whatever SQL
+    # it runs (R32, ``db.row_security``).
+    statements += member_policy_statements(role)
     for statement in statements:
         connection.execute(text(statement))
 

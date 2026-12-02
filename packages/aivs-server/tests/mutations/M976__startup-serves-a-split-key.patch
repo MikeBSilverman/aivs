@@ -6,10 +6,10 @@ Expect red: packages/aivs-server/tests/unit/test_attribution_key.py::test_the_in
 diff --git a/packages/aivs-server/src/aivs_server/main.py b/packages/aivs-server/src/aivs_server/main.py
 --- a/packages/aivs-server/src/aivs_server/main.py
 +++ b/packages/aivs-server/src/aivs_server/main.py
-@@ -138,7 +138,6 @@
-     # rather than on a member's first request.
-     get_engine()
-     get_member_engine()
+@@ -166,7 +166,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+     # reads (R32): read it now, so a database without one fails at startup.
+     async with get_sessionmaker()() as staff:
+         await load_claim_signer(staff)
 -    await refuse_values_under_other_keys(AttributionKey.from_settings(settings))
  
      background = [

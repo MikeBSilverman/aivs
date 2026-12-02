@@ -13,6 +13,7 @@ organisation is free reconnaissance.
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Final
 
@@ -31,16 +32,18 @@ from aivs_server.auth.mtls import (
     client_address,
     extract_client_certificate,
 )
-from aivs_server.auth.policy import is_auditor, require, uses_staff_database
+from aivs_server.auth.policy import is_active, is_auditor, require, uses_staff_database
 from aivs_server.auth.sessions import SessionRejectedError, resolve_session, resolve_sso_session
 from aivs_server.auth.staff_auth import authentication_session
 from aivs_server.config import Settings, get_settings
 from aivs_server.db.engine import (
     get_engine,
     get_member_engine,
+    get_sessionmaker,
     routed_session,
 )
 from aivs_server.db.models import ClientCertificate, Organization
+from aivs_server.db.row_security import claim_signer, load_claim_signer
 
 __all__ = [
     "AttributionKeyDep",
@@ -101,7 +104,19 @@ async def get_request_session(request: Request) -> AsyncIterator[AsyncSession]:
             return get_engine()
         return get_member_engine()
 
-    async with routed_session(choose) as session:
+    def acting_org() -> uuid.UUID | None:
+        """The organisation a member transaction's claim names (R32): an active caller's own."""
+        ctx: AuthContext | None = getattr(request.state, "auth_context", None)
+        if ctx is None or uses_staff_database(ctx) or not is_active(ctx):
+            return None
+        return ctx.org_id
+
+    # Read once per process, on the staff login; the member login cannot.
+    if claim_signer() is None:
+        async with get_sessionmaker()() as staff:
+            await load_claim_signer(staff)
+
+    async with routed_session(choose, acting_org) as session:
         try:
             yield session
         except Exception:

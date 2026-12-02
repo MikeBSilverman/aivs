@@ -22,11 +22,12 @@ needs no authentication beyond a valid client certificate.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any, Final
 
-from sqlalchemy import Engine, event
+from sqlalchemy import Connection, Engine, event
 from sqlalchemy.engine import ExceptionContext
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -37,6 +38,7 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import Session
 
 from aivs_server.config import Settings, get_settings
+from aivs_server.db.row_security import bind_claim
 
 __all__ = [
     "PrivilegeRefusedError",
@@ -205,6 +207,8 @@ async def dispose_engine() -> None:
 #: Where a routed session keeps its chooser and, once chosen, its engine.
 _CHOOSE = "aivs_choose_engine"
 _BOUND = "aivs_bound_engine"
+#: Where it keeps the question "which organisation does a transaction act for?"
+_ACTING = "aivs_acting_org"
 
 
 class _RoutedSession(Session):
@@ -222,11 +226,34 @@ class _RoutedSession(Session):
         return bound.sync_engine
 
 
-def routed_session(choose: Callable[[], AsyncEngine]) -> AsyncSession:
-    """A session bound on first use to ``choose()``'s engine (see the module docstring)."""
+@event.listens_for(_RoutedSession, "after_begin")
+def _bind_member_claim(session: Session, _transaction: Any, connection: Connection) -> None:
+    """Start each member transaction with its signed claim (R32, ``db.row_security``).
+
+    Every transaction, not the first: a commit ends the claim (it is
+    transaction-local), and a request that commits and reads again would
+    otherwise read nothing. Only on the member engine, for an active member
+    caller; anything else carries no claim, and the policies give it no rows.
+    """
+    acting = session.info.get(_ACTING)
+    if acting is None or session.info.get(_BOUND) is not _member_engine:
+        return
+    org_id = acting()
+    if org_id is not None:
+        bind_claim(connection, org_id)
+
+
+def routed_session(
+    choose: Callable[[], AsyncEngine], acting_org: Callable[[], uuid.UUID | None]
+) -> AsyncSession:
+    """A session bound on first use to ``choose()``'s engine (see the module docstring).
+
+    ``acting_org()`` names the organisation a member transaction acts for,
+    which its claim is signed for, or ``None`` for none.
+    """
     return AsyncSession(
         sync_session_class=_RoutedSession,
-        info={_CHOOSE: choose},
+        info={_CHOOSE: choose, _ACTING: acting_org},
         expire_on_commit=False,
         autoflush=False,
     )

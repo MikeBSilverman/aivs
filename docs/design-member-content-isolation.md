@@ -1,6 +1,8 @@
 # Design note: confining the member login to one firm's content (R32)
 
-Status: decision pending (Q54). Nothing here is built.
+Status: decided (Mike, Q54, 2026-12-02): option 1, before the first production
+member. Being built in phases; "How it is built" below is the design, and says
+what each phase covers as it lands.
 
 ## The gap
 
@@ -64,3 +66,63 @@ Option 1, before the first production member, phased: content tables first
 read. It closes R32 to "a member's own content" at a cost measured, not
 guessed, once the load fixture exists (NFR-P2). Option 4 is the honest
 fallback if the pilot comes before the work.
+
+## How it is built (option 1)
+
+**The claim.** Every transaction on the member login, for a caller whose
+organisation is active, starts by setting the transaction-local setting
+`aivs.claim` to `v1|<org id>|<backend pid>|<expiry>|<mac>`, the MAC an
+HMAC-SHA256 under a key that lives in the database (`aivs_guard.claim_key`,
+32 random bytes made by the migration, kept with its HMAC pads so the check
+needs only the built-in `sha256`, no extension). The member login cannot read the key;
+the staff login reads it through a definer function, once per process, and the
+application signs with it. A plain setting can be set by injected SQL, which
+is why the setting holds a signed claim rather than an organisation id: the
+injected SQL can set any value, and only a value the application signed
+verifies.
+
+- **Bound to its connection.** The backend pid in the claim must be the
+  connection's own, so a claim seen on one connection is no use on another.
+- **Short-lived.** The expiry is checked against the database's clock
+  (`now()`), so a claim outlives its transaction by minutes at most. An
+  application clock far enough off the database's makes every claim fail:
+  the member path then reads nothing, which is the safe direction.
+- **Per transaction.** `SET LOCAL` semantics: a commit ends the claim, and
+  the next transaction sets its own, so a pooled connection carries no claim
+  from one firm's request into another's.
+
+`aivs_guard.acting_org()` verifies the claim and returns the organisation, or
+NULL; every policy compares against it, so an unsigned, expired, foreign or
+absent claim reads nothing.
+
+**What a firm owns, without saying who filed what.** Phase P keeps who filed
+which submission away from the member login: it may insert into
+`attribution.submitters` and read nothing there. A policy still has to let a
+firm read its own drafts. `aivs_guard.own_submissions()`, a definer
+function, returns the acting organisation's own filings, read from
+`attribution.submitters` itself, and nothing about anyone else's: a firm
+learns only what it filed, which it knows, so it links no other firm's
+filings together and names no filer. It is a set rather than a per-row
+question so the planner computes it once per query and hashes it; a function
+asked per row would verify the claim once per row. A row cannot be planted on
+another firm's submission: one row per submission, made in the filing's own
+transaction.
+
+**The policies**, on the member login only (the staff login has a policy that
+admits every row; background jobs run on it):
+
+- `stix_objects`, read: distributed into a circle the acting organisation is
+  a member of, inside one of its membership intervals, and released
+  (`date_added <= now()`); or in a submission it owns. Insert: only into a
+  submission it owns.
+- `distributions`, read: the same two conditions, for the row itself.
+
+They are a coarser bound than the application's clause: no TLP ceiling, no
+pause, no submission state. The application's clause still decides what a
+request shows; the policies decide what SQL on the member path can reach at
+all. A test pins the two together so they cannot disagree about the circle
+and interval rule.
+
+**Phases.** 1: the guard and the two content tables. 2: `submissions`
+(titles and summaries are content too), the document tables, and whatever
+else the member login reads that names another firm's content.

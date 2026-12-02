@@ -1,0 +1,18 @@
+Mutation M1320: a member request's transactions carry no claim, so the member path reads nothing
+Re-applies: the request session without its after_begin binding, as before row-level security
+
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_member_request_reads_through_its_claim
+
+diff --git a/packages/aivs-server/src/aivs_server/db/engine.py b/packages/aivs-server/src/aivs_server/db/engine.py
+--- a/packages/aivs-server/src/aivs_server/db/engine.py
++++ b/packages/aivs-server/src/aivs_server/db/engine.py
+@@ -239,8 +239,7 @@ def _bind_member_claim(session: Session, _transaction: Any, connection: Connecti
+     if acting is None or session.info.get(_BOUND) is not _member_engine:
+         return
+     org_id = acting()
+-    if org_id is not None:
+-        bind_claim(connection, org_id)
++    del org_id
+ 
+ 
+ def routed_session(

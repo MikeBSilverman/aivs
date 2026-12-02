@@ -1,0 +1,21 @@
+Mutation M1315: the claim's organisation is taken on its word, so injected SQL names any firm
+Re-applies: acting_org() without its MAC check: a plain setting, as option 1's rejected variant
+
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_an_unsigned_organisation_id_reads_nothing
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_signed_claim_edited_to_another_firm_reads_nothing
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_claim_under_another_key_reads_nothing
+
+diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
+--- a/packages/aivs-server/src/aivs_server/db/row_security.py
++++ b/packages/aivs-server/src/aivs_server/db/row_security.py
+@@ -170,10 +170,6 @@ BEGIN
+     END IF;
+     SELECT * INTO stored FROM aivs_guard.claim_key WHERE id = 1;
+     signed := array_to_string(parts[1:4], '|');
+-    IF encode(sha256(stored.outer_pad || sha256(stored.inner_pad || convert_to(signed, 'UTF8'))),
+-              'hex') <> parts[5] THEN
+-        RETURN NULL;
+-    END IF;
+     IF parts[3]::integer <> pg_backend_pid() THEN
+         RETURN NULL;
+     END IF;

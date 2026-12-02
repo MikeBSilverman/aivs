@@ -56,13 +56,13 @@ def _database_url() -> str:
 
 
 def _include_name(name: str | None, type_: str, _parent_names: object) -> bool:
-    """Compare our two schemas and nothing else on the server (Phase P).
+    """Compare our schemas and nothing else on the server (Phase P; R32's guard).
 
     Without ``include_schemas`` autogenerate and ``alembic check`` look at the
     default schema only, so a table in ``attribution`` would drift unseen.
     """
     if type_ == "schema":
-        return name in (None, "public", "attribution")
+        return name in (None, "public", "attribution", "aivs_guard")
     return True
 
 

@@ -270,6 +270,14 @@ From step 3 onward the path is identical to the machine path: the same
 context records `auth_method` and, for humans, `operator_id` and
 `operator_roles` (a set).
 
+Every transaction on the member login, for an active member caller, starts by
+setting `aivs.claim` to a claim signed for the caller's organisation
+(`db/row_security.py`, from the session's `after_begin`), and row-level
+security on `stix_objects` and `distributions` admits only what that
+organisation may reach, so SQL on the member path is bound to one firm's
+content (R32, SF-112). The application's own clause still decides what a
+request shows.
+
 Identity is resolved on the staff database login; the request then runs on the
 member login, which is refused the `attribution` schema and every write a member
 path has no business making. A refused privilege surfaces as

@@ -1,0 +1,16 @@
+Mutation M1319: the member login can call the function that returns the claim key
+Re-applies: the key function left callable by PUBLIC, as Postgres makes every function
+
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_the_member_login_cannot_read_the_key[SELECT aivs_guard.claim_signing_key()]
+
+diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
+--- a/packages/aivs-server/src/aivs_server/db/row_security.py
++++ b/packages/aivs-server/src/aivs_server/db/row_security.py
+@@ -257,7 +257,6 @@ def member_policy_statements(role: str) -> list[str]:
+         # Functions are callable by PUBLIC when made; the migration revokes
+         # that, and so does every run of this step, so a function replaced by
+         # hand does not reopen the key.
+-        *(f"REVOKE ALL ON FUNCTION {function} FROM PUBLIC" for function in _ALL_FUNCTIONS),
+         "DROP POLICY IF EXISTS aivs_member_read ON public.distributions",
+         f"CREATE POLICY aivs_member_read ON public.distributions FOR SELECT TO {member} "
+         f"USING ({distribution_visible} OR {_OWN})",

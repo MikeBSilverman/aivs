@@ -8,8 +8,10 @@ a test that passes only because an earlier one left state behind.
 from __future__ import annotations
 
 from aivs_server.db.base import Base
-from tests.conftest import _ALL_TABLES
+from tests.conftest import _ALL_TABLES, _KEPT_TABLES
 
 
 def test_every_table_is_truncated_between_tests():
-    assert set(_ALL_TABLES) == set(Base.metadata.tables)
+    """Or named as kept, with the reason beside it."""
+    assert set(_ALL_TABLES) | set(_KEPT_TABLES) == set(Base.metadata.tables)
+    assert not set(_ALL_TABLES) & set(_KEPT_TABLES)

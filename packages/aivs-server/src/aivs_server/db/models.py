@@ -33,7 +33,9 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -2052,4 +2054,29 @@ class OrgSharingCode(Base):
     rotated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     rotated_by_operator_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("operators.id", ondelete="RESTRICT"), nullable=False
+    )
+
+
+class ClaimKey(Base):
+    """The key member transactions' claims are signed with (R32, ``db.row_security``).
+
+    One row. The member login holds nothing here; the staff login reads the
+    key through ``aivs_guard.claim_signing_key()``, and the policies verify
+    with the pads, so HMAC-SHA256 needs only the built-in ``sha256``.
+    """
+
+    __tablename__ = "claim_key"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    inner_pad: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    outer_pad: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_row"),
+        CheckConstraint("length(key) = 32", name="key_is_32_bytes"),
+        CheckConstraint(
+            "length(inner_pad) = 64 AND length(outer_pad) = 64", name="pads_are_one_block"
+        ),
+        {"schema": "aivs_guard"},
     )

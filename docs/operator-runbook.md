@@ -1649,6 +1649,19 @@ sends, and the directory reports a 403 for them.
   content. It is the server's fault, not the caller's: report it with that
   line. Do not grant the privilege by hand; the next migration run puts the
   grants back as `aivs_server.db.grants` lists them.
+- **A member firm's pages and feeds come back empty while the ISAC's are
+  full** means the member login's row-level security admitted nothing (R32,
+  SF-112). Three causes: an app replica's clock more than ten minutes off the
+  database's (claims are signed with the app's time and checked with the
+  database's; fix the clock, NTP on both); a database migrated without
+  `AIVS_MEMBER_DB_ROLE`, so the member login has no policies (re-run the
+  migrate service); or a claim key replaced while the app ran (restart the
+  app, which reads the key once). Nothing is served wrongly in any of them.
+- **The claim key** lives in the database (`aivs_guard.claim_key`) and goes
+  with every backup and restore. To replace it, after a suspected leak of a
+  database dump: `UPDATE aivs_guard.claim_key SET ...` as the owner with a new
+  key and its pads (`aivs_server.db.row_security.claim_key_row`), then restart
+  every app replica. Members read nothing between the update and the restart.
 - **Running the app as a database superuser or as the tables' owner** voids the
   append-only guarantee entirely. The shipped stack connects as
   `AIVS_DB_APP_USER`, the migrate step refuses to grant to a role that is

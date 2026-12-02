@@ -1,0 +1,18 @@
+Mutation M1313: a claim signed for one connection verifies on another
+Re-applies: acting_org() without its backend pid check
+
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_claim_signed_for_another_connection_reads_nothing
+
+diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
+--- a/packages/aivs-server/src/aivs_server/db/row_security.py
++++ b/packages/aivs-server/src/aivs_server/db/row_security.py
+@@ -174,9 +174,6 @@ BEGIN
+               'hex') <> parts[5] THEN
+         RETURN NULL;
+     END IF;
+-    IF parts[3]::integer <> pg_backend_pid() THEN
+-        RETURN NULL;
+-    END IF;
+     IF parts[4]::bigint <= extract(epoch FROM now()) THEN
+         RETURN NULL;
+     END IF;

@@ -57,6 +57,7 @@ from aivs_server.db.models import (
     Submission,
     TaxiiCollection,
 )
+from aivs_server.db.row_security import bind_claim, load_claim_signer
 from aivs_server.services.attribution import FilingRecord, owner_tokens_for, record_filing
 from aivs_server.services.distribution import distribute_submission
 from aivs_server.services.indexing import intel_index_fields
@@ -351,56 +352,81 @@ async def _member_context(session: AsyncSession) -> tuple[AuthContext, uuid.UUID
     return ctx, circle_id
 
 
-async def bench(database_url: str) -> None:
-    # The application's planning rule (db.engine): without it the bench would
-    # time the generic plan a prepared statement falls back to.
-    engine = create_async_engine(
-        database_url,
-        pool_size=4,
-        connect_args={"options": "-c plan_cache_mode=force_custom_plan"},
-    )
+#: The application's planning rule (db.engine): without it the bench would
+#: time the generic plan a prepared statement falls back to.
+_PLANNING = {"options": "-c plan_cache_mode=force_custom_plan"}
+
+
+async def bench(database_url: str, member_database_url: str | None) -> None:
+    """Time a member's reads and an editor's distribution.
+
+    With ``member_database_url`` the reads run as the application runs them: on
+    the member login, under row-level security, with a signed claim (R32).
+    Without it they run on ``database_url``, whose superuser bypasses the
+    policies, so the figures leave out what the policies cost.
+    """
+    engine = create_async_engine(database_url, pool_size=4, connect_args=_PLANNING)
     factory = async_sessionmaker(bind=engine, expire_on_commit=False)
-    async with factory() as session:
-        ctx, circle_id = await _member_context(session)
-        now = dt.datetime.now(dt.UTC)
-        intervals = ctx.circles[circle_id].intervals
-
-        def page(added_after: dt.datetime | None) -> Callable[[], Awaitable[Any]]:
-            query = build_object_listing_query(
-                circle_id=circle_id,
-                intervals=intervals,
-                ceiling=tlp_ceiling_clause(ctx),
-                filters=TaxiiFilters(added_after=added_after),
-                now=now,
-                cursor=None,
-                limit=PAGE,
-            )
-            return lambda: session.execute(query)
-
-        _report(
-            "TAXII page, first poll (oldest 100)",
-            await _timed(50, page(None)),
-            "p99 < 500 ms (NFR-P2)",
-        )
-        _report(
-            "TAXII page, 5-minute poll",
-            await _timed(200, page(now - dt.timedelta(minutes=5))),
-            "p99 < 500 ms (NFR-P2)",
-        )
-        _report(
-            "TAXII page, a month behind",
-            await _timed(50, page(now - dt.timedelta(days=30))),
-            "p99 < 500 ms (NFR-P2)",
-        )
-        search = await _timed(
-            30, lambda: search_visible(session, ctx, SearchTerms("gateway"), now=now, limit=50)
-        )
-        _report("Search 'gateway'", search, "p95 < 1 s (NFR-P4)")
+    async with factory() as staff:
+        ctx, circle_id = await _member_context(staff)
+        await load_claim_signer(staff)
+    member_engine = (
+        create_async_engine(member_database_url, pool_size=4, connect_args=_PLANNING)
+        if member_database_url
+        else engine
+    )
+    async with async_sessionmaker(bind=member_engine, expire_on_commit=False)() as session:
+        if member_database_url:
+            connection = await session.connection()
+            await connection.run_sync(bind_claim, ctx.org_id)
+        where = "the member login, under row-level security" if member_database_url else "staff"
+        print(f"reads on {where}")  # noqa: T201 - a CLI report, like _report's lines
+        await _reads(session, ctx, circle_id)
     async with factory() as session:
         _report(
             "Distribute 10 objects to 250 members", await _distributions(session), "< 2 s (NFR-P3)"
         )
+    if member_engine is not engine:
+        await member_engine.dispose()
     await engine.dispose()
+
+
+async def _reads(session: AsyncSession, ctx: AuthContext, circle_id: uuid.UUID) -> None:
+    """A member's TAXII pages and search, each run enough times to see a prepared plan."""
+    now = dt.datetime.now(dt.UTC)
+    intervals = ctx.circles[circle_id].intervals
+
+    def page(added_after: dt.datetime | None) -> Callable[[], Awaitable[Any]]:
+        query = build_object_listing_query(
+            circle_id=circle_id,
+            intervals=intervals,
+            ceiling=tlp_ceiling_clause(ctx),
+            filters=TaxiiFilters(added_after=added_after),
+            now=now,
+            cursor=None,
+            limit=PAGE,
+        )
+        return lambda: session.execute(query)
+
+    _report(
+        "TAXII page, first poll (oldest 100)",
+        await _timed(50, page(None)),
+        "p99 < 500 ms (NFR-P2)",
+    )
+    _report(
+        "TAXII page, 5-minute poll",
+        await _timed(200, page(now - dt.timedelta(minutes=5))),
+        "p99 < 500 ms (NFR-P2)",
+    )
+    _report(
+        "TAXII page, a month behind",
+        await _timed(50, page(now - dt.timedelta(days=30))),
+        "p99 < 500 ms (NFR-P2)",
+    )
+    search = await _timed(
+        30, lambda: search_visible(session, ctx, SearchTerms("gateway"), now=now, limit=50)
+    )
+    _report("Search 'gateway'", search, "p95 < 1 s (NFR-P4)")
 
 
 async def _distributions(session: AsyncSession) -> list[float]:
@@ -449,6 +475,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("seed", "bench"))
     parser.add_argument("--database-url", required=True)
+    parser.add_argument(
+        "--member-database-url",
+        help="bench the reads on this member login, under row-level security",
+    )
     parser.add_argument("--years", type=int, default=3)
     parser.add_argument("--scale", type=float, default=1.0)
     args = parser.parse_args()
@@ -457,7 +487,7 @@ def main() -> int:
     if args.command == "seed":
         asyncio.run(seed(args.database_url, years=args.years, scale=args.scale))
     else:
-        asyncio.run(bench(args.database_url))
+        asyncio.run(bench(args.database_url, args.member_database_url))
     return 0
 
 

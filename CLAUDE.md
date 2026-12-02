@@ -914,6 +914,21 @@ transactional: run in a transaction that is never committed, its statistics are
 rolled back, and a bulk load or a `pg_restore` leaves the planner blind until it
 is run.
 
+**A function is callable by everyone until EXECUTE is revoked from PUBLIC.**
+Postgres grants EXECUTE to PUBLIC on every new function, definer functions
+included. The suite's copy of `aivs_guard.claim_signing_key()`, made by the
+fixture without the migration's REVOKE, returned the claim key to the member
+login, which the row-level security tests caught. The grants step now revokes
+on every run, so a function replaced by hand does not reopen it. Revoke in
+the same statement list that makes any definer function.
+
+**Row-level security is bypassed by a superuser, and the suite's staff login
+is one.** The policies are tested on the suite's member login; the staff
+login's own policy (`aivs_staff_all`, every row) is only exercised where the
+staff login is an ordinary role, which is the e2e stack. A change to the
+policies or the grants step runs e2e, or a production staff login that reads
+nothing passes every unit test.
+
 **`autoflush=False`, so flush before you query what you just changed.** The
 sessionmaker disables autoflush deliberately. `activate_org` set a status and
 then reconciled circle rules against it; the reconcile query read the *old*

@@ -68,8 +68,10 @@ from aivs_server.db.engine import (
     dispose_engine,
     get_engine,
     get_member_engine,
+    get_sessionmaker,
     session_scope,
 )
+from aivs_server.db.row_security import load_claim_signer
 from aivs_server.logging_config import configure_logging
 from aivs_server.middleware import (
     BodySizeLimitMiddleware,
@@ -160,6 +162,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # rather than on a member's first request.
     get_engine()
     get_member_engine()
+    # The member path's claims are signed with a key only the staff login
+    # reads (R32): read it now, so a database without one fails at startup.
+    async with get_sessionmaker()() as staff:
+        await load_claim_signer(staff)
     await refuse_values_under_other_keys(AttributionKey.from_settings(settings))
 
     background = [

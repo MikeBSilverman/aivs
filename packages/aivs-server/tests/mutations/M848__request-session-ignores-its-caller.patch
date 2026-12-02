@@ -7,7 +7,7 @@ Expect red: packages/aivs-server/tests/unit/test_database_logins.py::test_a_memb
 diff --git a/packages/aivs-server/src/aivs_server/auth/deps.py b/packages/aivs-server/src/aivs_server/auth/deps.py
 --- a/packages/aivs-server/src/aivs_server/auth/deps.py
 +++ b/packages/aivs-server/src/aivs_server/auth/deps.py
-@@ -87,9 +87,7 @@
+@@ -100,9 +100,7 @@ async def get_request_session(request: Request) -> AsyncIterator[AsyncSession]:
  
      def choose() -> AsyncEngine:
          ctx: AuthContext | None = getattr(request.state, "auth_context", None)
@@ -16,5 +16,5 @@ diff --git a/packages/aivs-server/src/aivs_server/auth/deps.py b/packages/aivs-s
 -        return get_member_engine()
 +        return get_member_engine() if ctx is None else get_engine()
  
-     async with routed_session(choose) as session:
-         try:
+     def acting_org() -> uuid.UUID | None:
+         """The organisation a member transaction's claim names (R32): an active caller's own."""

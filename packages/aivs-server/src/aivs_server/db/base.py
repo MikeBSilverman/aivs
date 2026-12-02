@@ -49,6 +49,13 @@ def _create_attribution_schema(_target: MetaData, connection: Connection, **_kw:
     connection.execute(text("CREATE SCHEMA IF NOT EXISTS attribution"))
 
 
+# The row-level security guard's schema (R32, ``db.row_security``), for the
+# same reason again.
+@event.listens_for(Base.metadata, "before_create")
+def _create_guard_schema(_target: MetaData, connection: Connection, **_kw: object) -> None:
+    connection.execute(text("CREATE SCHEMA IF NOT EXISTS aivs_guard"))
+
+
 def utc_now() -> dt.datetime:
     """Return an aware UTC timestamp.
 

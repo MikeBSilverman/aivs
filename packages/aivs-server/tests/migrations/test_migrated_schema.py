@@ -694,3 +694,52 @@ def test_the_migrated_schema_keeps_a_proposal_a_proposal(
             connection.rollback()
     finally:
         engine.dispose()
+
+
+_GUARD_FUNCTIONS = (
+    "aivs_guard.acting_org()",
+    "aivs_guard.own_submissions()",
+    "aivs_guard.claim_signing_key()",
+)
+
+
+def _function_definitions(url: str) -> dict[str, str]:
+    engine = create_engine(url)
+    try:
+        with engine.connect() as connection:
+            return {
+                signature: connection.execute(
+                    text("SELECT pg_get_functiondef(CAST(:signature AS regprocedure))"),
+                    {"signature": signature},
+                ).scalar_one()
+                for signature in _GUARD_FUNCTIONS
+            }
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.requirement("SF-112")
+def test_the_migration_writes_the_guard_the_suite_tests(migrated_url: str):
+    """The suite builds the guard from ``row_security.GUARD_FUNCTIONS``; the
+    migration writes its own copy. A proof against the module's text proves the
+    migration only while the two are the same."""
+    assert _function_definitions(migrated_url) == _function_definitions(TEST_DATABASE_URL)
+
+
+@pytest.mark.requirement("SF-112")
+def test_the_migration_switches_row_security_on_and_closes_the_key(migrated_url: str):
+    guarded = _scalars(
+        migrated_url,
+        "SELECT relname FROM pg_class WHERE relrowsecurity "
+        "AND relname IN ('stix_objects', 'distributions')",
+    )
+    callable_by_anyone = _scalars(
+        migrated_url,
+        "SELECT proname FROM pg_proc WHERE pronamespace = 'aivs_guard'::regnamespace "
+        "AND has_function_privilege('public', oid, 'EXECUTE')",
+    )
+    keys = _scalars(migrated_url, "SELECT length(key)::text FROM aivs_guard.claim_key")
+
+    assert guarded == {"stix_objects", "distributions"}
+    assert callable_by_anyone == set()
+    assert keys == {"32"}

@@ -43,7 +43,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, insert, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -68,6 +68,8 @@ from aivs_server.config import Settings
 from aivs_server.db import models
 from aivs_server.db.base import Base
 from aivs_server.db.grants import grant_member_role
+from aivs_server.db.models import ClaimKey
+from aivs_server.db.row_security import GUARD_FUNCTIONS, GUARDED_TABLES, claim_key_row
 from aivs_server.services.attribution import (
     FilingRecord,
     owner_tokens_for,
@@ -383,6 +385,7 @@ async def _schema(engine: Any) -> AsyncIterator[None]:
     """
     async with engine.begin() as connection:
         await _refuse_to_wait_on_another_run(connection)
+        await _drop_guard_policies(connection)
         await connection.run_sync(Base.metadata.drop_all)
         await connection.run_sync(Base.metadata.create_all)
         await connection.execute(text(_DENY_MUTATION_FUNCTION))
@@ -395,6 +398,15 @@ async def _schema(engine: Any) -> AsyncIterator[None]:
                         "FOR EACH STATEMENT EXECUTE FUNCTION aivs_deny_mutation();"
                     )
                 )
+        # Migration 8e1f4c2a7d93: the row-level security guard (R32). Its
+        # functions as written there (a migration test holds them equal), its
+        # key, and the two tables switched on; the grants step below makes
+        # the member login's policies.
+        for function in GUARD_FUNCTIONS:
+            await connection.execute(text(function))
+        await connection.execute(insert(ClaimKey).values(id=1, **claim_key_row(os.urandom(32))))
+        for table in GUARDED_TABLES:
+            await connection.execute(text(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
         # Migration 65468f627fd5, as written there: offboarded is terminal.
         await connection.execute(text(_OFFBOARDED_IS_TERMINAL_FUNCTION))
         await connection.execute(
@@ -408,6 +420,7 @@ async def _schema(engine: Any) -> AsyncIterator[None]:
     yield
     async with engine.begin() as connection:
         await _refuse_to_wait_on_another_run(connection)
+        await _drop_guard_policies(connection)
         await connection.run_sync(Base.metadata.drop_all)
         await _drop_member_role(connection)
         await connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
@@ -433,6 +446,21 @@ async def _create_member_role(engine: Any) -> None:
         await connection.run_sync(
             functools.partial(grant_member_role, role=TEST_MEMBER_ROLE, staff_role=staff_role)
         )
+
+
+async def _drop_guard_policies(connection: Any) -> None:
+    """Drop the row-level security policies before their tables.
+
+    ``stix_objects``' policy reads ``distributions``, so ``drop_all`` cannot
+    drop ``distributions`` while it exists.
+    """
+    policies = await connection.execute(
+        text(
+            "SELECT policyname, schemaname, tablename FROM pg_policies WHERE schemaname = 'public'"
+        )
+    )
+    for name, schema, table in policies.all():
+        await connection.execute(text(f'DROP POLICY IF EXISTS "{name}" ON "{schema}"."{table}"'))
 
 
 async def _drop_member_role(connection: Any) -> None:
@@ -495,6 +523,10 @@ _APPEND_ONLY_TABLES: Final[tuple[str, ...]] = (
     "acknowledgments",
     "attribution.submitters",
 )
+
+#: Tables cleanup leaves alone. The claim key is made once with the schema, as
+#: the migration makes it; truncated, every member request reads nothing.
+_KEPT_TABLES: Final[tuple[str, ...]] = ("aivs_guard.claim_key",)
 
 _ALL_TABLES = (
     "attribution.submitters",

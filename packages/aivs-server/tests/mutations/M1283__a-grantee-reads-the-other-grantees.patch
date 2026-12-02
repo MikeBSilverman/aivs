@@ -1,0 +1,19 @@
+Mutation M1283: a grantee reads every other grantee's firm on its comments
+Re-applies: Q48 as written, which named each comment's firm to every reader, so a grantee learnt who else held the document
+
+Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_grantee_sees_the_owner_and_itself_by_name_and_a_third_firm_as_a_reader
+Expect red: packages/aivs-server/tests/unit/test_documents.py::test_an_owner_colleague_who_may_only_view_sees_its_firm_and_labels_for_the_rest
+Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_a_comment_names_its_person_to_the_owner_and_a_third_firm_is_a_reader_label
+
+diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+--- a/packages/aivs-server/src/aivs_server/services/documents.py
++++ b/packages/aivs-server/src/aivs_server/services/documents.py
+@@ -1197,7 +1197,7 @@ async def _comments(
+             .order_by(DocumentComment.created_at, DocumentComment.id)
+         )
+     ).all()
+-    labels = _reader_labels(document.owner_org_id, [org_id for _row, org_id, _name in rows])
++    labels: dict[uuid.UUID, str] = {}
+     views = []
+     for row, author_org_id, author_org_name in rows:
+         shown = _shown_author(

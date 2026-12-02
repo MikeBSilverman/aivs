@@ -117,7 +117,9 @@ class VersionOut(BaseModel):
 class CommentOut(BaseModel):
     id: uuid.UUID
     version_number: int
-    author_org_id: uuid.UUID
+    #: Null, with a per-document "Reader N" as the name, for a third firm shown
+    #: to a reader who may not list the document's grants (SF-106).
+    author_org_id: uuid.UUID | None
     author_org_name: str
     #: Null for a reader outside the owning firm, who sees only the firm (SF-106).
     author_operator_id: uuid.UUID | None

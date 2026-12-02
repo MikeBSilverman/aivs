@@ -1,0 +1,19 @@
+Mutation M1285: a labelled firm's comment carries its person's operator id
+Re-applies: Q52's first draft, which kept the owner firm's person beside a label; the id is stable across documents and links the labels
+
+Expect red: packages/aivs-server/tests/unit/test_documents.py::test_an_owner_colleague_who_may_only_view_sees_its_firm_and_labels_for_the_rest
+
+diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+--- a/packages/aivs-server/src/aivs_server/services/documents.py
++++ b/packages/aivs-server/src/aivs_server/services/documents.py
+@@ -1181,7 +1181,9 @@ def _shown_author(
+     if reader.sees_grantees or org_id in {owner_org_id, reader.org_id} or label is None:
+         person = operator_id if reader.is_owner_firm else None
+         return _ShownAuthor(org_id=org_id, org_name=org_name, operator_id=person)
+-    return _ShownAuthor(org_id=None, org_name=label, operator_id=None)
++    return _ShownAuthor(
++        org_id=None, org_name=label, operator_id=operator_id if reader.is_owner_firm else None
++    )
+ 
+ 
+ async def _comments(

@@ -572,13 +572,21 @@ async def test_a_viewer_comments_and_the_comment_reads_back(session, secret_box,
         )
 
 
-@pytest.mark.requirement("SF-106")
-async def test_another_firm_sees_each_comments_firm_and_the_owner_sees_the_person(
-    session, secret_box, world
-):
+@pytest.fixture
+async def three_firms(world, join_circle):
+    """The world with the outsider in the owner's circle, so it may be shared with."""
+    await join_circle(world["outsider"], world["circle"], role=CircleRole.MEMBER)
+    return world
+
+
+async def _commented_by_three_firms(session, secret_box, world) -> uuid.UUID:
+    """A document the owner shares with two firms, commented on by all three."""
     document_id = await create(session, secret_box, world)
-    await share(session, world, document_id, GrantPrincipal.ORGANIZATION, world["peer"].id)
-    for name in ("author", "peer_one"):
+    for firm in ("peer", "outsider"):
+        await share(session, world, document_id, GrantPrincipal.ORGANIZATION, world[firm].id)
+    await share(session, world, document_id, GrantPrincipal.OPERATOR, world["colleague"].id)
+    # A minute apart: the labels number firms by first comment.
+    for minute, name in enumerate(("author", "peer_one", "outsider_one")):
         await documents.add_comment(
             session,
             ctx_of(world, name),
@@ -586,26 +594,72 @@ async def test_another_firm_sees_each_comments_firm_and_the_owner_sees_the_perso
             box=secret_box,
             version_number=1,
             body=f"from {name}",
-            now=NOW,
+            now=NOW + dt.timedelta(minutes=minute),
         )
+    return document_id
 
-    def authors(view):
-        return {c.body: (c.author_org_id, c.author_operator_id) for c in view.comments}
 
-    owner_view = await read(session, secret_box, ctx_of(world, "author"), document_id)
-    peer_view = await read(session, secret_box, ctx_of(world, "peer_two"), document_id)
-
-    owner, peer = world["owner"].id, world["peer"].id
-    assert authors(owner_view) == {
-        "from author": (owner, world["author"].id),
-        "from peer_one": (peer, world["peer_one"].id),
+def _authors(view):
+    return {
+        c.body: (c.author_org_id, c.author_org_name, c.author_operator_id) for c in view.comments
     }
-    # Even the grantee's own colleague is named by firm: the rule is the reader's
-    # firm against the owner's, the one comparison a reviewer has to check.
-    assert authors(peer_view) == {"from author": (owner, None), "from peer_one": (peer, None)}
-    assert {c.author_org_name for c in peer_view.comments} == {
-        world["owner"].name,
-        world["peer"].name,
+
+
+@pytest.mark.requirement("SF-106")
+@pytest.mark.usefixtures("three_firms")
+async def test_the_owners_editor_sees_every_comments_firm_and_person(session, secret_box, world):
+    document_id = await _commented_by_three_firms(session, secret_box, world)
+
+    view = await read(session, secret_box, ctx_of(world, "author"), document_id)
+
+    assert _authors(view) == {
+        f"from {name}": (world[firm].id, world[firm].name, world[name].id)
+        for name, firm in (("author", "owner"), ("peer_one", "peer"), ("outsider_one", "outsider"))
+    }
+
+
+@pytest.mark.requirement("SF-106")
+@pytest.mark.usefixtures("three_firms")
+async def test_a_grantee_sees_the_owner_and_itself_by_name_and_a_third_firm_as_a_reader(
+    session, secret_box, world
+):
+    document_id = await _commented_by_three_firms(session, secret_box, world)
+    owner, peer, outsider = world["owner"], world["peer"], world["outsider"]
+
+    peer_view = await read(session, secret_box, ctx_of(world, "peer_two"), document_id)
+    outsider_view = await read(session, secret_box, ctx_of(world, "outsider_one"), document_id)
+
+    # Each firm but the owner is numbered by its first comment, the same for
+    # every reader; a grantee is named only to itself and to the owner's editors.
+    assert _authors(peer_view) == {
+        "from author": (owner.id, owner.name, None),
+        "from peer_one": (peer.id, peer.name, None),
+        "from outsider_one": (None, "Reader 2", None),
+    }
+    assert _authors(outsider_view) == {
+        "from author": (owner.id, owner.name, None),
+        "from peer_one": (None, "Reader 1", None),
+        "from outsider_one": (outsider.id, outsider.name, None),
+    }
+
+
+@pytest.mark.requirement("SF-106")
+@pytest.mark.usefixtures("three_firms")
+async def test_an_owner_colleague_who_may_only_view_sees_its_firm_and_labels_for_the_rest(
+    session, secret_box, world
+):
+    """The grant list is the owner's editors' alone, so a viewer there gets labels too.
+
+    And no person beside a label: an operator id is stable across documents.
+    """
+    document_id = await _commented_by_three_firms(session, secret_box, world)
+
+    view = await read(session, secret_box, ctx_of(world, "colleague"), document_id)
+
+    assert _authors(view) == {
+        "from author": (world["owner"].id, world["owner"].name, world["author"].id),
+        "from peer_one": (None, "Reader 1", None),
+        "from outsider_one": (None, "Reader 2", None),
     }
 
 

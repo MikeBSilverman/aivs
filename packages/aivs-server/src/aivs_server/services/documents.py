@@ -57,7 +57,7 @@ import hashlib
 import hmac
 import os
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Final
@@ -198,8 +198,10 @@ class DocumentUnreadableError(RuntimeError):
 class CommentView:
     id: uuid.UUID
     version_number: int
-    #: The commenter's firm, which every reader is shown.
-    author_org_id: uuid.UUID
+    #: The commenter's firm, or ``None`` with a per-document label such as
+    #: "Reader 2" in ``author_org_name`` where the reader may not learn who else
+    #: holds the document (SF-106; see ``_shown_author``).
+    author_org_id: uuid.UUID | None
     author_org_name: str
     #: The person, shown only to a reader in the document's owning firm (SF-106).
     #: An operator id is opaque but stable across documents, so a grantee at
@@ -1075,7 +1077,7 @@ async def read_document(
             msg = f"{document_id}:{version.number}"
             raise DocumentUnreadableError(msg)
         comments = await _comments(
-            db, content, document_id, reader_is_owner=ctx.org_id == document.owner_org_id
+            db, content, document, reader=_comment_reader(ctx, document, permission)
         )
         owner = await db.get(Organization, document.owner_org_id)
         db.add(
@@ -1116,45 +1118,120 @@ async def _version(db: AsyncSession, document_id: uuid.UUID, number: int | None)
     return version
 
 
-async def _comments(
-    db: AsyncSession, content: SecretBox, document_id: uuid.UUID, *, reader_is_owner: bool
-) -> tuple[CommentView, ...]:
-    """The document's comments, each naming its author as far as the reader may see.
+@dataclass(frozen=True)
+class _CommentReader:
+    """Who is reading a document's comments, as far as naming authors goes."""
 
-    ``reader_is_owner`` has no default: whether the person is named is the
-    caller's statement, where a reviewer reads it.
+    org_id: uuid.UUID | None
+    #: In the owning firm: every comment names its person.
+    is_owner_firm: bool
+    #: May list the document's grants (the owning firm's editors, as
+    #: ``list_grants``): every comment names its firm.
+    sees_grantees: bool
+
+
+@dataclass(frozen=True)
+class _ShownAuthor:
+    org_id: uuid.UUID | None
+    org_name: str
+    operator_id: uuid.UUID | None
+
+
+def _comment_reader(
+    ctx: AuthContext, document: Document, permission: DocumentPermission
+) -> _CommentReader:
+    is_owner_firm = ctx.org_id == document.owner_org_id
+    return _CommentReader(
+        org_id=ctx.org_id,
+        is_owner_firm=is_owner_firm,
+        sees_grantees=is_owner_firm and permission is DocumentPermission.EDIT,
+    )
+
+
+def _reader_labels(
+    owner_org_id: uuid.UUID, author_orgs: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """A "Reader N" label for each commenting firm but the owner, by first comment.
+
+    The order is the document's own, so a label is stable within it and says
+    nothing across documents; every reader gets the same numbering, so two
+    grantees comparing notes agree on who "Reader 2" is without learning who.
     """
+    firsts = list(dict.fromkeys(org for org in author_orgs if org != owner_org_id))
+    return {org: f"Reader {number}" for number, org in enumerate(firsts, start=1)}
+
+
+def _shown_author(
+    reader: _CommentReader,
+    *,
+    owner_org_id: uuid.UUID,
+    org_id: uuid.UUID,
+    org_name: str,
+    operator_id: uuid.UUID,
+    label: str | None,
+) -> _ShownAuthor:
+    """How one comment names its author to this reader (SF-106).
+
+    Only the owning firm's editors may know who else holds the document, so to
+    anyone else a third firm is a label. Every grantee knows whose document it
+    is, and who it is itself, so those two firms are named. The person is named
+    only within the owning firm, and never beside a label: an operator id is
+    stable across documents, so it would link "Reader 1" here to a label there.
+    """
+    if reader.sees_grantees or org_id in {owner_org_id, reader.org_id} or label is None:
+        person = operator_id if reader.is_owner_firm else None
+        return _ShownAuthor(org_id=org_id, org_name=org_name, operator_id=person)
+    return _ShownAuthor(org_id=None, org_name=label, operator_id=None)
+
+
+async def _comments(
+    db: AsyncSession, content: SecretBox, document: Document, *, reader: _CommentReader
+) -> tuple[CommentView, ...]:
+    """The document's comments, each naming its author as far as the reader may see."""
     rows = (
         await db.execute(
             select(DocumentComment, Organization.id, Organization.name)
             .join(Operator, Operator.id == DocumentComment.author_operator_id)
             .join(Organization, Organization.id == Operator.org_id)
-            .where(DocumentComment.document_id == document_id)
+            .where(DocumentComment.document_id == document.id)
             .order_by(DocumentComment.created_at, DocumentComment.id)
         )
     ).all()
+    labels = _reader_labels(document.owner_org_id, [org_id for _row, org_id, _name in rows])
     views = []
     for row, author_org_id, author_org_name in rows:
-        body = content.unseal(
-            row.body_sealed,
-            purpose=SecretPurpose.DOCUMENT_COMMENT,
-            subject=f"{document_id}:{row.id}",
+        shown = _shown_author(
+            reader,
+            owner_org_id=document.owner_org_id,
+            org_id=author_org_id,
+            org_name=author_org_name,
+            operator_id=row.author_operator_id,
+            label=labels.get(author_org_id),
         )
-        if body is None:
-            msg = f"{document_id}:{row.id}"
-            raise DocumentUnreadableError(msg)
-        views.append(
-            CommentView(
-                id=row.id,
-                version_number=row.version_number,
-                author_org_id=author_org_id,
-                author_org_name=author_org_name,
-                author_operator_id=row.author_operator_id if reader_is_owner else None,
-                body=body,
-                created_at=row.created_at,
-            )
-        )
+        views.append(_comment_view(content, document.id, row, shown))
     return tuple(views)
+
+
+def _comment_view(
+    content: SecretBox, document_id: uuid.UUID, row: DocumentComment, shown: _ShownAuthor
+) -> CommentView:
+    body = content.unseal(
+        row.body_sealed,
+        purpose=SecretPurpose.DOCUMENT_COMMENT,
+        subject=f"{document_id}:{row.id}",
+    )
+    if body is None:
+        msg = f"{document_id}:{row.id}"
+        raise DocumentUnreadableError(msg)
+    return CommentView(
+        id=row.id,
+        version_number=row.version_number,
+        author_org_id=shown.org_id,
+        author_org_name=shown.org_name,
+        author_operator_id=shown.operator_id,
+        body=body,
+        created_at=row.created_at,
+    )
 
 
 # ---------------------------------------------------------------------------

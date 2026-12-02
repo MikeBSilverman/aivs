@@ -107,42 +107,59 @@ async def test_a_firm_shared_by_its_code_reads_and_its_certificate_reads_too(cli
 
 
 @pytest.mark.requirement("SF-106")
-async def test_a_comment_names_its_person_to_the_owner_and_only_its_firm_to_another_firm(
-    client, firms
+async def test_a_comment_names_its_person_to_the_owner_and_a_third_firm_is_a_reader_label(
+    client, firms, make_circle, join_circle
 ):
+    # The outsider joins a circle with the owner, so the owner may share with it.
+    shared = await make_circle("documents-api-three")
+    for firm in ("owner", "outsider"):
+        await join_circle(firms[firm]["org"], shared, role=CircleRole.MEMBER)
     owner = firms["owner"]["person"]
     document_id = await created(client, owner)
-    granted = await client.post(
-        f"{API}/{document_id}/grants",
-        json={
-            "principal_type": "organization",
-            "sharing_code": await code_of(client, firms["peer"]),
-            "permission": "view",
-        },
-        headers=owner,
-    )
-    assert granted.status_code == 201, granted.text
-    for headers in (owner, firms["peer"]["person"]):
+    for grantee in ("peer", "outsider"):
+        granted = await client.post(
+            f"{API}/{document_id}/grants",
+            json={
+                "principal_type": "organization",
+                "sharing_code": await code_of(client, firms[grantee]),
+                "permission": "view",
+            },
+            headers=owner,
+        )
+        assert granted.status_code == 201, granted.text
+    for firm in ("owner", "peer", "outsider"):
         commented = await client.post(
             f"{API}/{document_id}/comments",
-            json={"version_number": 1, "body": "noted"},
-            headers=headers,
+            json={"version_number": 1, "body": f"from {firm}"},
+            headers=firms[firm]["person"],
         )
         assert commented.status_code == 201, commented.text
 
     owner_read = (await client.get(f"{API}/{document_id}", headers=owner)).json()
     people = [c["author_operator_id"] for c in owner_read["comments"]]
     assert all(people)
+    assert {c["author_org_name"] for c in owner_read["comments"]} == {
+        firms[firm]["org"].name for firm in ("owner", "peer", "outsider")
+    }
 
+    outsider = firms["outsider"]["org"]
     for headers in (firms["peer"]["person"], firms["peer"]["machine"]):
         response = await client.get(f"{API}/{document_id}", headers=headers)
         assert response.status_code == 200
-        comments = response.json()["comments"]
-        assert sorted((c["author_org_name"], c["author_operator_id"]) for c in comments) == sorted(
-            [(firms["owner"]["org"].name, None), (firms["peer"]["org"].name, None)]
-        )
-        # Not under another key either: neither person's id is anywhere in the body.
+        shown = {
+            c["body"]: (c["author_org_id"], c["author_org_name"], c["author_operator_id"])
+            for c in response.json()["comments"]
+        }
+        assert shown == {
+            "from owner": (str(firms["owner"]["org"].id), firms["owner"]["org"].name, None),
+            "from peer": (str(firms["peer"]["org"].id), firms["peer"]["org"].name, None),
+            "from outsider": (None, "Reader 2", None),
+        }
+        # Not under another key either: no person's id, and nothing naming the
+        # third firm, is anywhere in the body.
         assert not any(person in response.text for person in people)
+        assert str(outsider.id) not in response.text
+        assert outsider.name not in response.text
 
 
 @pytest.mark.requirement("SF-99")

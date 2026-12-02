@@ -59,13 +59,14 @@ async def revoke_credentials(
             ClientCertificate.status == CertStatus.ACTIVE,
         )
         .values(status=CertStatus.REVOKED, revoked_at=now, revoked_reason=reason)
+        .returning(ClientCertificate.id)
     )
     await session.execute(
         update(PortalSession)
         .where(PortalSession.org_id == organisation.id, PortalSession.revoked_at.is_(None))
         .values(revoked_at=now)
     )
-    return int(revoked.rowcount or 0)  # type: ignore[attr-defined]
+    return len(revoked.scalars().all())
 
 
 async def quarantine_org(
@@ -186,8 +187,9 @@ async def _revoke_older_than_the_quarantine(
             revoked_at=now,
             revoked_reason="registered before the quarantine",
         )
+        .returning(ClientCertificate.id)
     )
-    return int(revoked.rowcount or 0)  # type: ignore[attr-defined]
+    return len(revoked.scalars().all())
 
 
 async def _close_the_gap(

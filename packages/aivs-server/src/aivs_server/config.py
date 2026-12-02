@@ -1261,10 +1261,10 @@ def _main() -> int:  # pragma: no cover - operational helper
     try:
         settings = get_settings()
     except Exception as exc:  # noqa: BLE001 - operator-facing diagnostic
-        print(f"configuration INVALID: {exc}", file=sys.stderr)  # noqa: T201
+        print(f"configuration INVALID: {exc}", file=sys.stderr)  # noqa: T201 - the operator reads this command's stdout
         return 1
     summary = settings.model_dump(mode="json")
-    print(f"configuration OK for environment={summary['environment']}")  # noqa: T201
+    print(f"configuration OK for environment={summary['environment']}")  # noqa: T201 - the operator reads this command's stdout
     return 0
 
 

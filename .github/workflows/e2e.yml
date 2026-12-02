@@ -70,11 +70,17 @@ jobs:
           uv run pytest -m e2e -p no:randomly -rxs
           packages/aivs-server/tests/e2e
           --ignore=packages/aivs-server/tests/e2e/test_resilience.py
+          --ignore=packages/aivs-server/tests/e2e/test_recovery.py
 
-      - name: Healthcheck follows the database
+      - name: Healthcheck follows the database; restore and restart drills
         env:
           AIVS_E2E_STATE: ${{ runner.temp }}/aivs-e2e/state.json
-        run: uv run pytest -m e2e -p no:randomly packages/aivs-server/tests/e2e/test_resilience.py
+        # Each takes the application or its database down, so they run alone,
+        # after everything that needs the stack serving.
+        run: >-
+          uv run pytest -m e2e -p no:randomly -s
+          packages/aivs-server/tests/e2e/test_resilience.py
+          packages/aivs-server/tests/e2e/test_recovery.py
 
       - name: Stack logs
         if: failure()

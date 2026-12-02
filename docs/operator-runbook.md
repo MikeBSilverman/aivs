@@ -592,7 +592,25 @@ is organisational, not technical.
 
 ### Restore
 
-1. Restore the database to a point in time.
+From a nightly dump (`e2e/test_recovery.py` runs exactly this, so it is known
+to work):
+
+```bash
+# The dump, nightly, kept off the host:
+docker compose --env-file deploy/.env exec -T db sh -c \
+  'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > aivs-$(date +%F).dump
+# Restore: stop the app, load the dump into an empty database, re-run the
+# migration step (it re-grants the application roles), start the app.
+docker compose --env-file deploy/.env stop app
+docker compose --env-file deploy/.env exec -T db sh -c \
+  'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < aivs-<date>.dump
+docker compose --env-file deploy/.env --profile migrate run --rm migrate
+docker compose --env-file deploy/.env start app
+```
+
+Then:
+
+1. Restore the database to a point in time (if you archive WAL), or as above.
 2. **Verify audit continuity**: `SELECT max(id), count(*) FROM audit_log;` and
    compare against the off-box stream. If they disagree, you have a gap — record
    it, in writing, with its bounds. A silently reconstructed audit log is worse

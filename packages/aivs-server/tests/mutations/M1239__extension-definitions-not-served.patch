@@ -6,11 +6,11 @@ Expect red: packages/aivs-server/tests/unit/test_extension_definitions_served.py
 diff --git a/packages/aivs-server/src/aivs_server/main.py b/packages/aivs-server/src/aivs_server/main.py
 --- a/packages/aivs-server/src/aivs_server/main.py
 +++ b/packages/aivs-server/src/aivs_server/main.py
-@@ -418,7 +418,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
-     app.include_router(lead_time.router)
+@@ -450,7 +450,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
+     app.include_router(people.router)
      app.include_router(documents.router)
      app.include_router(proposals.router)
 -    app.include_router(extension_definitions.router)
+     app.include_router(portal_enrol_routes.router)
      app.include_router(portal_routes.router)
      app.include_router(portal_admin_routes.router)
-     app.include_router(portal_sso_routes.router)

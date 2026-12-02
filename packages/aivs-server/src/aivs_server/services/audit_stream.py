@@ -122,12 +122,15 @@ _OWN_SCOPE_DETAIL_KEYS: Final[frozenset[str]] = frozenset(
         "pages",
         "quiet_pages",
         "reason",
+        "role_expires_at",
         "roles",
+        "sessions_ended",
         "sha256",
         "status",
         "stream",
         "streams",
         "verb",
+        "via",
     }
 )
 #: What the ISAC's auditor is shown of an attribution finding, or of a finding
@@ -168,6 +171,10 @@ _PROJECTIONS: Final[Mapping[str, Projection]] = MappingProxyType(
         AuditAction.ANONYMITY_REVEALED: _WHOLE,
         AuditAction.ORG_CREATED: _WHOLE,
         AuditAction.OPERATOR_CREATED: _WHOLE,
+        AuditAction.OPERATOR_DEACTIVATED: _WHOLE,
+        AuditAction.OPERATOR_ENROLLED: _WHOLE,
+        # Anonymous: what the attempt was refused for, never the code.
+        AuditAction.OPERATOR_ENROLMENT_REFUSED: _WHOLE,
         AuditAction.OPERATOR_DIRECTORY_DEACTIVATED: _WHOLE,
         AuditAction.OPERATOR_DIRECTORY_REACTIVATED: _WHOLE,
         AuditAction.OPERATOR_BOOTSTRAPPED: _WHOLE,

@@ -300,7 +300,7 @@ registered.
 ```bash
 # Invite: analyst, org_admin, or auditor (an auditor needs an end date)
 curl ... -X POST /api/v1/orgs/<org-id>/people \
-  -d '{"email": "a.person@firm.example", "display_name": "A Person",
+  -H 'content-type: application/json' -d '{"email": "a.person@firm.example", "display_name": "A Person",
        "roles": ["auditor"], "role_expires_at": "2027-03-31T00:00:00+00:00"}'
 # -> {"operator_id": ..., "enrolment_code": "...", "enrol_at": "/portal/enrol"}
 

@@ -433,7 +433,7 @@ async def _reads(session: AsyncSession, ctx: AuthContext, circle_id: uuid.UUID) 
     search = await _timed(
         30, lambda: search_visible(session, ctx, SearchTerms("gateway"), now=now, limit=50)
     )
-    _report("Search 'gateway'", search, "p95 < 1 s (NFR-P4)")
+    _report("Search 'gateway'", search, "p95 < 2 s (NFR-P4)")
 
 
 async def _distributions(session: AsyncSession) -> list[float]:

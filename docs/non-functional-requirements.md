@@ -91,6 +91,24 @@ on a 16-core, 15 GB development host, not the target hardware.
 | Distribution of 10 objects to 250 members, committed | 17.4 ms | 26.7 ms | NFR-P3: 2 s |
 | Search | 378 ms | 412 ms (p95 398 ms) | NFR-P4: 1 s at p95 |
 
+**Measured again, 2026-12-02, with row-level security** (R32, SF-112): the
+member's reads on a member login under the policies, with a signed claim, as
+the application runs them (`load-test.py bench --member-database-url`); same
+volume and host.
+
+| Measure | p50 | p99 | Target |
+| --- | --- | --- | --- |
+| TAXII page, five-minute poll | 1.5 ms | 3.2 ms | NFR-P2: 500 ms |
+| TAXII page, a month behind | 5.1 ms | 7.3 ms | NFR-P2: 500 ms |
+| TAXII page, first poll from the beginning | 5.7 ms | 18.0 ms | NFR-P2: 500 ms |
+| Distribution of 10 objects to 250 members, committed | 17.2 ms | 29.0 ms | NFR-P3: 2 s |
+| Search | 1,670 ms | 1,798 ms (p95 1,724 ms) | NFR-P4: 2 s at p95 |
+
+Search reads every object the member may see, and the policies check each:
+4.2 s at first, 1.7 s once the policies read the firm's memberships once per
+query and search read each object once. With the policies bypassed the same
+search takes 0.28 s.
+
 Before NFR-P5, the month-behind page measured 640 ms from a connection's
 eleventh execution on, missing NFR-P2. The rows below stay targets until the
 run is repeated on a schedule (weekly in CI, as planned) on the target hardware.
@@ -100,6 +118,6 @@ run is repeated on a schedule (weekly in CI, as planned) on the target hardware.
 | NFR-P1 | One instance serves about 250 organisations, 5,000 vulnerabilities and 50,000 STIX objects a year, and three years of that history, on one host of 8 vCPU and 32 GB with PostgreSQL on the same host. | A load fixture seeded at three years' volume, run in CI weekly. | Plan |
 | NFR-P2 | A TAXII `objects` poll of one page (default limit) at NFR-P1's volume answers in under 500 ms at p99, with 250 collectors polling every 5 minutes; `deployment-topology.md`'s monitoring table already alerts at p99 > 500 ms. | The load fixture, plus a query-plan test that the keyset index serves the poll (no sequential scan). | Decided (Mike, 2026-12-01) |
 | NFR-P3 | A distribution of one submission to a circle of 250 members commits in under 2 s, including visibility rows, audit and notifications queued. | The load fixture. | Decided (Mike, 2026-12-01) |
-| NFR-P4 | Search (SF-11) answers in under 1 s at p95 at NFR-P1's volume. | The load fixture. | Decided (Mike, 2026-12-01) |
+| NFR-P4 | Search (SF-11) answers in under 2 s at p95 at NFR-P1's volume. Relaxed from 1 s (Mike, 2026-12-02): search reads every object the member may see, and row-level security on the member login (R32, SF-112) checks each one, about 150,000 at full volume; meeting 1 s would mean copying visibility onto each object and keeping it right through every embargo change, which is where a mistake leaks content. | The load fixture, reading on the member login under row-level security. | Decided (Mike, 2026-12-01; relaxed 2026-12-02) |
 | NFR-A2 | Recovery time: a restore from backup to a serving instance takes under 4 hours by the runbook's steps, by someone who has not done it before. | The restore drill, timed, and the runbook test reading the steps (`test_deployment_contract.py`). | Decided (Mike, 2026-12-01) |
 | NFR-T1 | The stack runs as shipped on Docker Engine 28 and Compose 2.33 or later on Linux x86-64 (Mike, 2026-10-15), with no host package beyond Docker. | The e2e job, run against the floor versions as well as the latest. | Decided |

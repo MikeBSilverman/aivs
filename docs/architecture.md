@@ -554,6 +554,7 @@ is frozen, and is constructed exactly once per process.
 | `model_triage` | The controlled model's shadow read, when a provider is configured. | Records an error or skip; decides nothing either way. |
 | `email_intake` | Pulls the intake mailbox and turns accepted messages into drafts, when configured. | Messages stay in the mailbox for the next run. |
 | `audit_read_summary` | Writes one `audit.read.summary` row per reader of the audit trail, so a SIEM sees reads the stream does not serve one by one. | The summary is late; the watermark is in the rows, so nothing is counted twice. |
+| `salesforce_domains` (`AIVS_SALESFORCE_SYNC_INTERVAL_SECONDS`, default 1h) | Reads the mail-domain field of each linked member's Salesforce Account and proposes the differences for membership staff to approve (`services.salesforce`, `services.mail_domain_changes`; Q44), when configured. Never records a domain itself. | Proposes nothing that run; an unreadable Account proposes nothing for its firm. |
 
 Every job runs through `run_periodically`, reports into `/readyz`, `/metrics`
 and the status page by name, and logs and continues on failure. The jobs that

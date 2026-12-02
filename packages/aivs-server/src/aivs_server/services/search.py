@@ -137,17 +137,29 @@ def build_search_statement(visible: Select[Any], terms: SearchTerms, limit: int)
     """Visibility, then each object's latest visible version, then the match.
 
     ``visible`` has one row per distribution the caller can read. The CTE is
-    ``MATERIALIZED`` so the planner cannot push the match into it.
+    ``MATERIALIZED`` so the planner cannot push the match into it, and it
+    carries everything the answer needs, including whether each version
+    matches, so ``stix_objects`` is read once. Read twice, row-level security
+    (R32) checked every visible object twice, before any text was matched:
+    Postgres runs policies before a qual that is not leakproof, and the text
+    match is not. That took search from 0.4 s to 4.2 s at full scale.
     """
+    query = func.websearch_to_tsquery(_regconfig(), terms.text)
     readable = (
         visible.with_only_columns(
             StixObject.id.label("object_id"),
             StixObject.stix_id.label("stix_id"),
             StixObject.owner_token.label("owner_token"),
             StixObject.modified.label("modified"),
+            StixObject.type.label("type"),
+            StixObject.name.label("name"),
             Submission.tlp.label("tlp"),
             Distribution.date_added.label("date_added"),
             Distribution.seq.label("seq"),
+            and_(
+                func.coalesce(StixObject.raw["revoked"].as_boolean(), false()).is_(False),
+                _searchable_text(StixObject.raw).op("@@")(query),
+            ).label("matches"),
         )
         .cte("readable")
         .prefix_with("MATERIALIZED")
@@ -168,22 +180,14 @@ def build_search_statement(visible: Select[Any], terms: SearchTerms, limit: int)
     )
     return (
         select(
-            StixObject.stix_id,
-            StixObject.type,
-            StixObject.name,
+            latest.c.stix_id,
+            latest.c.type,
+            latest.c.name,
             latest.c.tlp,
             latest.c.date_added.label("shared_at"),
             latest.c.modified,
         )
-        .join(latest, latest.c.object_id == StixObject.id)
-        .where(
-            and_(
-                func.coalesce(StixObject.raw["revoked"].as_boolean(), false()).is_(False),
-                _searchable_text(StixObject.raw).op("@@")(
-                    func.websearch_to_tsquery(_regconfig(), terms.text)
-                ),
-            )
-        )
+        .where(latest.c.matches.is_(True))
         .order_by(latest.c.date_added.desc(), latest.c.seq.desc())
         .limit(limit + 1)
     )

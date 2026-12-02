@@ -1,0 +1,27 @@
+Mutation M1246: a Snort rule on the HTTP Host header gets the two-year limit
+Re-applies: the T20 detector, which read only the Suricata and Snort 2 host buffers (T1 review F-T20-2)
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[snort2-host-header-content]
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[snort3-host-header-field]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -117,7 +117,7 @@ _SPL_ADDRESS_FIELD: Final[re.Pattern[str]] = re.compile(
+ #: TLS server name.
+ _IDS_HOST_BUFFER: Final[re.Pattern[str]] = re.compile(
+     r"(?<![\w.])(?:dns[._]query|http[._](?:raw_)?host(?:\.raw)?|tls[._]sni"
+-    r"|http_header\s*:\s*field\s+host)(?![\w.-])",
++    r")(?![\w.-])",
+     re.IGNORECASE,
+ )
+ #: A Host header written into a content match, as Snort 2 rules on
+@@ -167,7 +167,7 @@ def _spl_field(rule: str) -> bool:
+ 
+ 
+ def _ids_buffer(rule: str) -> bool:
+-    return _IDS_HOST_BUFFER.search(rule) is not None or _IDS_HOST_CONTENT.search(rule) is not None
++    return _IDS_HOST_BUFFER.search(rule) is not None
+ 
+ 
+ #: Each judged language's address fields. The literal checks apply to all five.

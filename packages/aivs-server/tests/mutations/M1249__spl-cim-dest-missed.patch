@@ -1,0 +1,17 @@
+Mutation M1249: an SPL rule on CIM dest gets the two-year limit
+Re-applies: the T20 SPL field list, without CIM's dest (F-T20-2)
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[spl-cim-dest]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -106,7 +106,7 @@ _KQL_DNS_NAME: Final[re.Pattern[str]] = re.compile(
+ )
+ 
+ _SPL_ADDRESS_FIELD: Final[re.Pattern[str]] = re.compile(
+-    r"(?<![\w])(?:\w+\.)?(?:dest_ip|src_ip|dest|dest_host|src_host|dest_domain|src_domain|domain"
++    r"(?<![\w])(?:\w+\.)?(?:dest_ip|src_ip|dest_host|src_host|dest_domain|src_domain|domain"
+     r"|url|url_domain|uri_host|query|dest_dns|dns_query)"
+     r"\s*(?:!?=|\s+IN\s*\()\s*\(?\s*\"?[^\"\s,)]*\.",
+     re.IGNORECASE,

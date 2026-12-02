@@ -1,0 +1,17 @@
+Mutation M1248: a DnsEvents query on Name gets the two-year limit
+Re-applies: the T20 KQL check, which knew DnsEvents only through IP literals (F-T20-2)
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[kql-dns-events-name]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -159,7 +159,7 @@ def _sigma_field(rule: str) -> bool:
+ def _kql_field(rule: str) -> bool:
+     if _KQL_ADDRESS_FIELD.search(rule) is not None:
+         return True
+-    return _KQL_DNS_TABLE.search(rule) is not None and _KQL_DNS_NAME.search(rule) is not None
++    return False
+ 
+ 
+ def _spl_field(rule: str) -> bool:

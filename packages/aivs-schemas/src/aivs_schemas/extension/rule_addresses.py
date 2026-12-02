@@ -24,8 +24,11 @@ Three signals, any one of which is enough:
   255, MAC addresses and clock times do not count;
 * a URL with a host (``scheme://host.tld``);
 * a field the language uses for an address or host name, matched against a
-  value: a Sigma detection key, a KQL comparison with a string literal, an SPL
-  comparison with a dotted value, a Snort or Suricata host or DNS buffer.
+  value: a Sigma detection key; a KQL comparison with a string literal or a
+  ``dynamic([...])`` list, and ``Name`` in a ``DnsEvents`` query; an SPL
+  comparison with a dotted value, CIM's ``dest`` included; a Snort or
+  Suricata host or DNS buffer, a Snort 3 ``http_header:field host``, or a Host
+  header written into a Snort 2 ``content``.
 
 What none of them sees is an address deliberately disguised (a decimal
 integer, a hex-encoded Snort ``content``, a regex that splits it). That is a
@@ -89,21 +92,38 @@ _KQL_ADDRESS_FIELD: Final[re.Pattern[str]] = re.compile(
     r"\b(?:RemoteIP|RemoteUrl|DestinationIP|DestinationIp|SourceIP|SourceIp|IPAddress"
     r"|DestinationHostName|DestinationHostname|QueryName|Url)\s*"
     r"(?:==|=~|!=|!~|has(?:_any|_all|_cs|prefix|suffix)?|!has|contains(?:_cs)?"
-    r"|endswith(?:_cs)?|startswith(?:_cs)?|in~?|matches\s+regex)\s*\(?\s*@?[\"']",
+    r"|endswith(?:_cs)?|startswith(?:_cs)?|in~?|matches\s+regex)\s*"
+    r"\(?\s*(?:dynamic\s*\(\s*\[\s*)?@?[\"']",
     re.IGNORECASE,
 )
 
+#: ``Name`` is the queried host in ``DnsEvents`` and something else in other
+#: tables (a container's name in ``ContainerInventory``), so it counts only in
+#: a query that reads ``DnsEvents``.
+_KQL_DNS_TABLE: Final[re.Pattern[str]] = re.compile(r"\bDnsEvents\b")
+_KQL_DNS_NAME: Final[re.Pattern[str]] = re.compile(
+    r"\bName\s*(?:==|=~|has(?:_any)?|endswith|in~?)\s*\(?\s*(?:dynamic\s*\(\s*\[\s*)?@?[\"']"
+)
+
 _SPL_ADDRESS_FIELD: Final[re.Pattern[str]] = re.compile(
-    r"(?<![\w])(?:\w+\.)?(?:dest_ip|src_ip|dest_host|src_host|dest_domain|src_domain|domain"
+    r"(?<![\w])(?:\w+\.)?(?:dest_ip|src_ip|dest|dest_host|src_host|dest_domain|src_domain|domain"
     r"|url|url_domain|uri_host|query|dest_dns|dns_query)"
     r"\s*(?:!?=|\s+IN\s*\()\s*\(?\s*\"?[^\"\s,)]*\.",
     re.IGNORECASE,
 )
 
-#: Snort 2 content modifiers and Suricata sticky buffers that inspect a host
-#: name: the DNS query, the HTTP Host header, the TLS server name.
+#: Snort 2 content modifiers, Snort 3 header fields and Suricata sticky
+#: buffers that inspect a host name: the DNS query, the HTTP Host header, the
+#: TLS server name.
 _IDS_HOST_BUFFER: Final[re.Pattern[str]] = re.compile(
-    r"(?<![\w.])(?:dns[._]query|http[._](?:raw_)?host(?:\.raw)?|tls[._]sni)(?![\w.])",
+    r"(?<![\w.])(?:dns[._]query|http[._](?:raw_)?host(?:\.raw)?|tls[._]sni"
+    r"|http_header\s*:\s*field\s+host)(?![\w.-])",
+    re.IGNORECASE,
+)
+#: A Host header written into a content match, as Snort 2 rules on
+#: ``http_header`` do: ``content:"Host|3a| evil.example"``.
+_IDS_HOST_CONTENT: Final[re.Pattern[str]] = re.compile(
+    r"content\s*:\s*!?\s*\"Host(?:\|3a\||:)\s*[A-Za-z0-9-]+\.[A-Za-z0-9.-]+",
     re.IGNORECASE,
 )
 
@@ -137,7 +157,9 @@ def _sigma_field(rule: str) -> bool:
 
 
 def _kql_field(rule: str) -> bool:
-    return _KQL_ADDRESS_FIELD.search(rule) is not None
+    if _KQL_ADDRESS_FIELD.search(rule) is not None:
+        return True
+    return _KQL_DNS_TABLE.search(rule) is not None and _KQL_DNS_NAME.search(rule) is not None
 
 
 def _spl_field(rule: str) -> bool:
@@ -145,7 +167,7 @@ def _spl_field(rule: str) -> bool:
 
 
 def _ids_buffer(rule: str) -> bool:
-    return _IDS_HOST_BUFFER.search(rule) is not None
+    return _IDS_HOST_BUFFER.search(rule) is not None or _IDS_HOST_CONTENT.search(rule) is not None
 
 
 #: Each judged language's address fields. The literal checks apply to all five.

@@ -1,0 +1,17 @@
+Mutation M1247: a KQL list written as dynamic([...]) gets the two-year limit
+Re-applies: the T20 KQL field pattern, which wanted a quote straight after the operator (F-T20-2)
+
+Expect red: packages/aivs-schemas/tests/test_rule_addresses.py::test_a_rule_naming_an_address_is_held_to_ninety_days[kql-dynamic-list]
+
+diff --git a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+--- a/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
++++ b/packages/aivs-schemas/src/aivs_schemas/extension/rule_addresses.py
+@@ -93,7 +93,7 @@ _KQL_ADDRESS_FIELD: Final[re.Pattern[str]] = re.compile(
+     r"|DestinationHostName|DestinationHostname|QueryName|Url)\s*"
+     r"(?:==|=~|!=|!~|has(?:_any|_all|_cs|prefix|suffix)?|!has|contains(?:_cs)?"
+     r"|endswith(?:_cs)?|startswith(?:_cs)?|in~?|matches\s+regex)\s*"
+-    r"\(?\s*(?:dynamic\s*\(\s*\[\s*)?@?[\"']",
++    r"\(?\s*@?[\"']",
+     re.IGNORECASE,
+ )
+ 

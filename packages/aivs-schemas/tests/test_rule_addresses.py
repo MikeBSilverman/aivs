@@ -14,7 +14,11 @@ import pytest
 
 from aivs_schemas.extension.builders import validate_stix_object
 from aivs_schemas.extension.errors import ObjectPolicyError
-from aivs_schemas.extension.policy import MAX_INDICATOR_LIFETIME, NETWORK_INDICATOR_LIFETIME
+from aivs_schemas.extension.policy import (
+    INDICATOR_PATTERN_TYPES,
+    MAX_INDICATOR_LIFETIME,
+    NETWORK_INDICATOR_LIFETIME,
+)
 from aivs_schemas.extension.rule_addresses import JUDGED_RULE_LANGUAGES, rule_names_an_address
 
 pytestmark = pytest.mark.requirement("SF-46")
@@ -111,10 +115,31 @@ SURICATA_PAYLOAD = (
     '(msg:"Gateway exploit"; flow:established,to_server; http.uri; content:"/admin/../"; '
     'pcre:"/\\x2e\\x2e\\x2f/"; classtype:web-application-attack; sid:1000005; rev:2;)'
 )
+SNORT2_HOST_HEADER = (
+    'alert tcp $HOME_NET any -> $EXTERNAL_NET $HTTP_PORTS (msg:"C2 host header"; '
+    'content:"Host|3a| update.example-c2.net"; http_header; sid:1000007;)'
+)
+SNORT2_USER_AGENT_HEADER = (
+    'alert tcp $HOME_NET any -> $EXTERNAL_NET $HTTP_PORTS (msg:"curl agent"; '
+    'content:"User-Agent|3a| curl/8.5.0"; http_header; sid:1000008;)'
+)
+SNORT3_HOST_FIELD = (
+    'alert http (msg:"C2 host"; http_header:field host; content:"update.example-c2.net"; '
+    "sid:1000009;)"
+)
+SNORT3_USER_AGENT_FIELD = (
+    'alert http (msg:"curl agent"; http_header:field user-agent; content:"curl/8.5.0"; '
+    "sid:1000010;)"
+)
 SNORT_ANY_BIND = 'alert tcp any any -> 0.0.0.0/0 4444 (msg:"Listener port"; sid:1000006;)'
 
 KQL_REMOTE_IP = 'DeviceNetworkEvents | where RemoteIP == "198.51.100.7"'
 KQL_URL_LIST = 'DeviceNetworkEvents | where RemoteUrl has_any ("example-c2.net", "example-c3.net")'
+KQL_DYNAMIC_LIST = (
+    'DeviceNetworkEvents | where RemoteUrl has_any (dynamic(["example-c2.net", "example-c3.net"]))'
+)
+KQL_DNS_NAME = 'DnsEvents | where Name == "update.example-c2.net"'
+KQL_CONTAINER_NAME = 'ContainerInventory | where Name == "web.frontend"'
 KQL_RANGE = 'DeviceNetworkEvents | where ipv4_is_in_range(RemoteIP, "198.51.100.0/24")'
 KQL_PROCESS = (
     "DeviceProcessEvents\n"
@@ -128,6 +153,8 @@ KQL_HASH = (
 
 SPL_DEST_IP = 'index=fw sourcetype=pan:traffic dest_ip="198.51.100.7" | stats count by src_ip'
 SPL_DOMAIN_IN = 'index=dns query IN ("update.example-c2.net", "cdn.example-c2.net")'
+SPL_CIM_DEST = 'index=fw tag=network tag=communicate dest="update.example-c2.net"'
+SPL_CIM_DEST_HOST = 'index=edr tag=process dest="FIN-WS-0042" process_name="rundll32.exe"'
 SPL_DATAMODEL = "| tstats count from datamodel=Web where Web.url=*example-c2.net/* by Web.src"
 SPL_PROCESS = (
     'index=edr process_name="powershell.exe" CommandLine="*-enc*" '
@@ -145,12 +172,17 @@ ADDRESSES = {
     "snort-http-host": ("snort", SNORT_HTTP_HOST),
     "suricata-dns-query": ("suricata", SURICATA_DNS),
     "suricata-tls-sni": ("suricata", SURICATA_SNI),
+    "snort2-host-header-content": ("snort", SNORT2_HOST_HEADER),
+    "snort3-host-header-field": ("snort", SNORT3_HOST_FIELD),
     "kql-remote-ip": ("kql", KQL_REMOTE_IP),
     "kql-url-list": ("kql", KQL_URL_LIST),
     "kql-range": ("kql", KQL_RANGE),
+    "kql-dynamic-list": ("kql", KQL_DYNAMIC_LIST),
+    "kql-dns-events-name": ("kql", KQL_DNS_NAME),
     "spl-dest-ip": ("spl", SPL_DEST_IP),
     "spl-domain-in": ("spl", SPL_DOMAIN_IN),
     "spl-datamodel-url": ("spl", SPL_DATAMODEL),
+    "spl-cim-dest": ("spl", SPL_CIM_DEST),
 }
 
 NO_ADDRESS = {
@@ -159,10 +191,14 @@ NO_ADDRESS = {
     "sigma-registry-and-hash": ("sigma", SIGMA_REGISTRY),
     "suricata-payload": ("suricata", SURICATA_PAYLOAD),
     "snort-any-destination": ("snort", SNORT_ANY_BIND),
+    "snort2-user-agent-header": ("snort", SNORT2_USER_AGENT_HEADER),
+    "snort3-user-agent-field": ("snort", SNORT3_USER_AGENT_FIELD),
     "kql-projected-address-column": ("kql", KQL_PROCESS),
     "kql-hash": ("kql", KQL_HASH),
+    "kql-name-outside-dns-events": ("kql", KQL_CONTAINER_NAME),
     "spl-address-only-grouped-by": ("spl", SPL_PROCESS),
     "spl-field-exists": ("spl", SPL_URL_EXISTS),
+    "spl-cim-dest-machine-name": ("spl", SPL_CIM_DEST_HOST),
 }
 
 
@@ -192,6 +228,11 @@ def test_a_rule_naming_an_address_is_held_to_ninety_days(pattern_type, rule):
 @pytest.mark.parametrize(("pattern_type", "rule"), NO_ADDRESS.values(), ids=NO_ADDRESS.keys())
 def test_a_rule_naming_no_address_keeps_two_years(pattern_type, rule):
     validate_stix_object(indicator(pattern_type, rule, MAX_INDICATOR_LIFETIME))
+
+
+def test_every_pattern_type_is_judged_or_left_out_by_decision():
+    """A pattern type added to the vocabulary gets two years only if someone decides it."""
+    assert JUDGED_RULE_LANGUAGES | {"stix", "pcre", "yara"} == INDICATOR_PATTERN_TYPES
 
 
 def test_every_judged_language_has_both_shapes():

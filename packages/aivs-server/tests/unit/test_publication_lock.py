@@ -40,7 +40,12 @@ async def _distribute(
     submission = await session.get(models.Submission, submission_id)
     assert submission is not None
     await distribute_submission(
-        session, ctx, submission, key=TEST_ATTRIBUTION_KEY, circle_ids=[circle_id]
+        session,
+        ctx,
+        submission,
+        key=TEST_ATTRIBUTION_KEY,
+        circle_ids=[circle_id],
+        vendor_org_id=None,
     )
 
 
@@ -133,6 +138,7 @@ async def test_an_early_embargo_release_waits_for_an_open_publication(
         circle_ids=[circle.id],
         release_at=dt.datetime.now(dt.UTC) + dt.timedelta(days=7),
         key=TEST_ATTRIBUTION_KEY,
+        vendor_org_id=None,
     )
     await session.commit()
 

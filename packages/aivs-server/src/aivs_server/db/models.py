@@ -1182,10 +1182,33 @@ class Embargo(TimestampMixin, Base):
     )
     released_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     coordination_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The vendor an editor named as the party to a coordinated embargo: the one
+    #: organisation that may say it is ready to publish (Q53). Kept when a hold
+    #: makes the embargo manual, so an extension can put it back on its backstop.
+    vendor_org_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    #: When that vendor said it was ready. A signal to the editors, never a
+    #: release: only an editor, or the backstop's clock, makes content readable.
+    vendor_ready_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     __table_args__ = (
+        # A coordinated embargo has a backstop, so it is a timer as far as the
+        # clock is concerned: content becomes readable at release_at whether or
+        # not the vendor ever answers.
         CheckConstraint(
-            "(policy <> 'timer') OR (release_at IS NOT NULL)", name="timer_requires_release_at"
+            "(policy NOT IN ('timer', 'coordinated')) OR (release_at IS NOT NULL)",
+            name="timer_requires_release_at",
+        ),
+        CheckConstraint(
+            "(policy <> 'coordinated') OR (vendor_org_id IS NOT NULL)",
+            name="coordinated_names_a_vendor",
+        ),
+        CheckConstraint(
+            "(vendor_ready_at IS NULL) OR (vendor_org_id IS NOT NULL)",
+            name="vendor_ready_needs_a_vendor",
         ),
         CheckConstraint(
             "(status NOT IN ('released', 'lifted_early')) OR (released_at IS NOT NULL)",
@@ -1658,8 +1681,18 @@ class InstanceControl(Base):
     paused_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     paused_by_operator_id: Mapped[uuid.UUID | None] = mapped_column()
     pause_reason: Mapped[str | None] = mapped_column(Text)
+    #: How long a coordinated embargo holds when the editor gives no backstop
+    #: date. A system admin changes it (Q53: 30 days by default, adjustable).
+    coordinated_backstop_days: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=30, server_default=text("30")
+    )
 
-    __table_args__ = (CheckConstraint("id = 1", name="single_row"),)
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_row"),
+        CheckConstraint(
+            "coordinated_backstop_days BETWEEN 1 AND 365", name="coordinated_backstop_in_range"
+        ),
+    )
 
 
 class AuditLog(Base):

@@ -424,7 +424,9 @@ async def _validate_and_distribute(
     await record_transition(session, ctx, submission, SubmissionState.VALIDATED, reason=reason)
     submission.lane = lane
     targets = sorted(circle_ids, key=str)
-    result = await distribute_submission(session, ctx, submission, circle_ids=targets, key=key)
+    result = await distribute_submission(
+        session, ctx, submission, circle_ids=targets, key=key, vendor_org_id=None
+    )
     await record_transition(session, ctx, submission, SubmissionState.DISTRIBUTED, reason=reason)
     # The distribution's own stamp, as "now" too: a database-clock instant
     # compared with the notifier's default app-clock "now" read as "not yet

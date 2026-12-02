@@ -36,7 +36,9 @@ decided by moves: a target withdrawn from disclosure, a referent re-marked
 stricter. Release used to rely on the check made at distribution (W-P1).
 
 * Early release is an operator's act, so it re-checks and refuses, saying why.
-* A timer releases by the clock, with no transaction to refuse in -- the
+* A timer releases by the clock, with no transaction to refuse in -- and so
+  does a coordinated embargo's backstop (``services.coordination``), which is
+  held to everything below exactly as a timer is -- the
   property that lets the sweeper be down (NFR-A3). So the sweeper re-checks
   every embargo still on its timer on every pass, and one that no longer passes
   is *held* before its time arrives: its rows move to
@@ -67,6 +69,7 @@ from aivs_schemas.enums import EmbargoPolicy, EmbargoStatus
 from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.attribution_key import AttributionKey
 from aivs_server.auth.context import AuthContext
+from aivs_server.db.clock import database_now
 from aivs_server.db.models import Distribution, Embargo, StixObject, Submission
 from aivs_server.notify.events import (
     circle_ids_for_submission,
@@ -87,6 +90,7 @@ __all__ = [
     "EmbargoError",
     "extend_embargo",
     "record_embargo",
+    "release_early_and_announce",
     "release_embargo_now",
     "release_problem",
     "sweep_due_embargoes",
@@ -102,6 +106,10 @@ logger = logging.getLogger(__name__)
 HELD_UNTIL_RELEASED: Final[dt.datetime] = dt.datetime(9999, 12, 31, tzinfo=dt.UTC)
 
 
+#: Policies whose content the clock releases with nobody present.
+_ON_A_CLOCK: Final[tuple[EmbargoPolicy, ...]] = (EmbargoPolicy.TIMER, EmbargoPolicy.COORDINATED)
+
+
 class EmbargoError(ValueError):
     """An embargo operation was refused for a reason the operator can act on."""
 
@@ -111,15 +119,17 @@ async def record_embargo(
     *,
     submission_id: uuid.UUID,
     release_at: dt.datetime,
-    policy: EmbargoPolicy = EmbargoPolicy.TIMER,
+    vendor_org_id: uuid.UUID | None,
     coordination_notes: str | None = None,
 ) -> Embargo:
     """Create or replace the embargo record for a submission.
 
     Called by the distribution service when a future release time is given.
     Writes into the caller's transaction so the record lands with the
-    distribution rows it describes.
+    distribution rows it describes. Naming a vendor makes it coordinated
+    (``services.coordination``), with ``release_at`` as its backstop.
     """
+    policy = EmbargoPolicy.TIMER if vendor_org_id is None else EmbargoPolicy.COORDINATED
     existing = (
         await session.execute(select(Embargo).where(Embargo.submission_id == submission_id))
     ).scalar_one_or_none()
@@ -129,6 +139,8 @@ async def record_embargo(
         existing.release_at = release_at
         existing.status = EmbargoStatus.PENDING
         existing.coordination_notes = coordination_notes
+        existing.vendor_org_id = vendor_org_id
+        existing.vendor_ready_at = None
         return existing
 
     embargo = Embargo(
@@ -137,6 +149,7 @@ async def record_embargo(
         status=EmbargoStatus.PENDING,
         release_at=release_at,
         coordination_notes=coordination_notes,
+        vendor_org_id=vendor_org_id,
     )
     session.add(embargo)
     return embargo
@@ -232,6 +245,36 @@ async def release_embargo_now(
     return embargo
 
 
+async def release_early_and_announce(
+    session: AsyncSession,
+    ctx: AuthContext,
+    *,
+    key: AttributionKey,
+    submission_id: uuid.UUID,
+    reason: str | None,
+) -> Embargo:
+    """Release early, and queue the members' notification in the same transaction.
+
+    The one path for both doors (API and portal), so neither releases without
+    telling members: the reason to release early is usually that something is
+    being exploited now. On the database's clock, because memberships are
+    bounded by it (see db.clock). Does not commit.
+    """
+    embargo = await release_embargo_now(
+        session, ctx, key=key, submission_id=submission_id, reason=reason
+    )
+    released_at = await database_now(session)
+    await queue_visibility_notifications(
+        session,
+        key=key,
+        submission_id=submission_id,
+        circle_ids=await circle_ids_for_submission(session, submission_id),
+        visible_at=released_at,
+        now=released_at,
+    )
+    return embargo
+
+
 async def _record_elapsed_release(
     session: AsyncSession, ctx: AuthContext, embargo: Embargo, *, reason: str | None
 ) -> Embargo:
@@ -301,6 +344,11 @@ async def extend_embargo(
         # promise, exactly as withdrawal is after distribution.
         msg = "this embargo has already been released and cannot be reinstated"
         raise EmbargoError(msg)
+    if embargo.vendor_org_id is not None and not reason:
+        # Q53: the backstop is what the vendor and the circles were told; moving
+        # it is an editor's decision that says why.
+        msg = "extending a coordinated embargo's backstop needs a reason"
+        raise EmbargoError(msg)
     if embargo.release_at is not None and target < embargo.release_at:
         msg = "an embargo can be extended but not shortened; release it early instead"
         raise EmbargoError(msg)
@@ -332,8 +380,11 @@ async def extend_embargo(
     previous = embargo.release_at
     embargo.release_at = target
     embargo.status = EmbargoStatus.EXTENDED
-    # A held embargo goes back on a timer, and the sweeper checks it again.
-    embargo.policy = EmbargoPolicy.TIMER
+    # A held embargo goes back on its clock, and the sweeper checks it again:
+    # coordinated if it names a vendor (a hold keeps the vendor), else a timer.
+    embargo.policy = (
+        EmbargoPolicy.TIMER if embargo.vendor_org_id is None else EmbargoPolicy.COORDINATED
+    )
 
     await record(
         session,
@@ -421,7 +472,9 @@ async def _hold_timers_that_no_longer_pass(
             await session.execute(
                 select(Embargo)
                 .where(
-                    Embargo.policy == EmbargoPolicy.TIMER,
+                    # A coordinated embargo is a timer to the clock: its
+                    # backstop releases it unattended, so it is checked too.
+                    Embargo.policy.in_(_ON_A_CLOCK),
                     Embargo.status.in_((EmbargoStatus.PENDING, EmbargoStatus.EXTENDED)),
                     Embargo.release_at > now,
                 )

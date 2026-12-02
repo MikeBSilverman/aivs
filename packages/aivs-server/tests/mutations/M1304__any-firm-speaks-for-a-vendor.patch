@@ -1,0 +1,17 @@
+Mutation M1304: any active firm reaches the vendor door
+Re-applies: can_speak_for_vendor without its organisation-type term
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_a_firm_that_is_not_a_vendor_cannot_signal
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/policy.py b/packages/aivs-server/src/aivs_server/auth/policy.py
+--- a/packages/aivs-server/src/aivs_server/auth/policy.py
++++ b/packages/aivs-server/src/aivs_server/auth/policy.py
+@@ -385,7 +385,7 @@ def can_speak_for_vendor(ctx: AuthContext) -> bool:
+     the firm's, and it releases nothing. Which embargoes it may speak to is the
+     service's to decide (``services.coordination``): only those naming the firm.
+     """
+-    return is_active(ctx) and ctx.org_type is OrgType.VENDOR
++    return is_active(ctx)
+ 
+ 
+ def can_read_coordinated_backstop(ctx: AuthContext) -> bool:

@@ -1,0 +1,17 @@
+Mutation M1311: a vendor's list shows every coordinated embargo on the instance
+Re-applies: embargoes_awaiting filtered on having a vendor, not on the caller's firm
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_a_vendor_lists_only_the_embargoes_naming_it
+
+diff --git a/packages/aivs-server/src/aivs_server/services/coordination.py b/packages/aivs-server/src/aivs_server/services/coordination.py
+--- a/packages/aivs-server/src/aivs_server/services/coordination.py
++++ b/packages/aivs-server/src/aivs_server/services/coordination.py
+@@ -144,7 +144,7 @@ async def embargoes_awaiting(session: AsyncSession, ctx: AuthContext) -> list[Aw
+     """The unreleased embargoes naming the caller's organisation as their vendor."""
+     rows = await session.execute(
+         select(Embargo.submission_id, Embargo.release_at, Embargo.vendor_ready_at)
+-        .where(Embargo.vendor_org_id == ctx.org_id, Embargo.status.in_(_UNRELEASED))
++        .where(Embargo.vendor_org_id.is_not(None), Embargo.status.in_(_UNRELEASED))
+         .order_by(Embargo.release_at.asc().nulls_last(), Embargo.submission_id)
+     )
+     return [

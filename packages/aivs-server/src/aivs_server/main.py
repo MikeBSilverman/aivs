@@ -37,6 +37,7 @@ from aivs_server.api import (
     audit,
     connection_health,
     contributions,
+    coordination,
     documents,
     evidence,
     exports,
@@ -448,6 +449,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sector_events.router)
     app.include_router(lead_time.router)
     app.include_router(people.router)
+    app.include_router(coordination.router)
     app.include_router(documents.router)
     app.include_router(proposals.router)
     app.include_router(extension_definitions.router)

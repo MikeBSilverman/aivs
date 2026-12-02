@@ -129,6 +129,7 @@ _OWN_SCOPE_DETAIL_KEYS: Final[frozenset[str]] = frozenset(
         "status",
         "stream",
         "streams",
+        "vendor_ready_at",
         "verb",
         "via",
     }
@@ -237,6 +238,10 @@ _PROJECTIONS: Final[Mapping[str, Projection]] = MappingProxyType(
         AuditAction.EMBARGO_RELEASED: _CONTENT,
         AuditAction.EMBARGO_EXTENDED: _CONTENT,
         AuditAction.EMBARGO_HELD: _CONTENT,
+        # The vendor's organisation is the actor; served like the other
+        # embargo rows, without who unless the ISAC acted.
+        AuditAction.EMBARGO_VENDOR_READY: _CONTENT,
+        AuditAction.COORDINATED_BACKSTOP_CHANGED: _WHOLE,
         AuditAction.SUBMISSION_TRANSITION_REFUSED: _CONTENT,
         # A reader, never a filer.
         AuditAction.OBJECTS_RETRIEVED: _WHOLE,
@@ -271,6 +276,7 @@ _CONTENT_DETAIL_KEYS: Final[frozenset[str]] = frozenset(
     {
         "anonymous",
         "assignee_operator_id",
+        "backstop",
         "bundle_replaced",
         "circle_slugs",
         "circles",

@@ -437,7 +437,9 @@ async def _distributions(session: AsyncSession) -> list[float]:
             msg = "the submission just written is gone"
             raise SystemExit(msg)
         began = time.perf_counter()
-        await distribute_submission(session, editor, loaded, key=key, circle_ids=[circle_id])
+        await distribute_submission(
+            session, editor, loaded, key=key, circle_ids=[circle_id], vendor_org_id=None
+        )
         await session.commit()
         timings.append((time.perf_counter() - began) * 1000)
     return timings

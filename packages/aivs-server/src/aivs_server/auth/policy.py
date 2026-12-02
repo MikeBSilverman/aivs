@@ -378,6 +378,26 @@ def can_change_embargo(ctx: AuthContext) -> bool:
     return is_isac_editor(ctx)
 
 
+def can_speak_for_vendor(ctx: AuthContext) -> bool:
+    """Say, for one's own vendor organisation, that it is ready to publish (Q53).
+
+    Anyone the firm itself lets transact, person or certificate: the signal is
+    the firm's, and it releases nothing. Which embargoes it may speak to is the
+    service's to decide (``services.coordination``): only those naming the firm.
+    """
+    return is_active(ctx) and ctx.org_type is OrgType.VENDOR
+
+
+def can_read_coordinated_backstop(ctx: AuthContext) -> bool:
+    """See the instance's default backstop: the editors who rely on it, and admins."""
+    return is_isac_editor(ctx) or is_system_admin(ctx)
+
+
+def can_set_coordinated_backstop(ctx: AuthContext) -> bool:
+    """Change the instance's default backstop: an instance setting (Q53)."""
+    return is_system_admin(ctx)
+
+
 # ---------------------------------------------------------------------------
 # Circle access
 # ---------------------------------------------------------------------------

@@ -79,6 +79,7 @@ async def test_a_distribution_is_stamped_after_the_current_millisecond(
         circle_ids=[circle.id],
         now=NOW,
         key=TEST_ATTRIBUTION_KEY,
+        vendor_org_id=None,
     )
     embargoed = await distribute_submission(
         session,
@@ -88,6 +89,7 @@ async def test_a_distribution_is_stamped_after_the_current_millisecond(
         release_at=later,
         now=NOW,
         key=TEST_ATTRIBUTION_KEY,
+        vendor_org_id=None,
     )
 
     assert immediate.date_added == truncate_to_taxii_precision(NOW) + dt.timedelta(milliseconds=1)

@@ -58,6 +58,11 @@ from aivs_server.db.models import (
 )
 from aivs_server.services.attribution import filer_known_to
 from aivs_server.services.content_rules import content_problem
+from aivs_server.services.coordination import (
+    CoordinationError,
+    coordinated_backstop,
+    require_coordinating_vendor,
+)
 from aivs_server.services.embargo import record_embargo
 from aivs_server.services.markings import stamp_tlp_marking
 from aivs_server.services.ownership import is_isac_owner
@@ -228,6 +233,26 @@ def _stamp_markings(submission: Submission, objects: list[StixObject]) -> None:
             stored.raw = stamped
 
 
+async def _requested_release(
+    session: AsyncSession,
+    release_at: dt.datetime | None,
+    vendor_org_id: uuid.UUID | None,
+    now: dt.datetime,
+) -> dt.datetime | None:
+    """The release time asked for: the editor's, else a coordinated embargo's default backstop.
+
+    A coordinated embargo always has one (Q53): with no date given it holds for
+    the instance's default, never indefinitely.
+    """
+    if vendor_org_id is None:
+        return release_at
+    try:
+        await require_coordinating_vendor(session, vendor_org_id)
+    except CoordinationError as exc:
+        raise DistributionError(str(exc)) from exc
+    return release_at or await coordinated_backstop(session, now)
+
+
 def _validate_release_time(release_at: dt.datetime | None, now: dt.datetime) -> None:
     """Refuse a release time that cannot mean what it says.
 
@@ -305,9 +330,14 @@ async def distribute_submission(
     key: AttributionKey,
     circle_ids: Sequence[uuid.UUID],
     release_at: dt.datetime | None = None,
+    vendor_org_id: uuid.UUID | None,
     now: dt.datetime | None = None,
 ) -> DistributionResult:
     """Make ``submission``'s objects visible in the given circles.
+
+    Naming ``vendor_org_id`` makes the embargo coordinated: that vendor may say
+    it is ready, and ``release_at`` (or the instance's default) is the backstop
+    (``services.coordination``).
 
     The caller is responsible for having authorized the transition and for
     committing exactly once afterwards; this function deliberately does not
@@ -325,6 +355,7 @@ async def distribute_submission(
         )
         raise DistributionError(msg)
 
+    release_at = await _requested_release(session, release_at, vendor_org_id, now)
     _validate_release_time(release_at, now)
     waiting = awaiting_confirmation_problem(submission, now)
     if waiting is not None:
@@ -405,7 +436,9 @@ async def distribute_submission(
         # A future visibility timestamp is an embargo; record it so the operator
         # console and the audit trail can say so. The record is bookkeeping --
         # the timestamp above is what actually holds the content back.
-        await record_embargo(session, submission_id=submission.id, release_at=date_added)
+        await record_embargo(
+            session, submission_id=submission.id, release_at=date_added, vendor_org_id=vendor_org_id
+        )
 
     if rows_written == 0:
         # Every object was already live in every target circle. Reporting
@@ -433,6 +466,7 @@ async def distribute_submission(
             "date_added": date_added.isoformat(),
             "embargoed": embargoed,
             "anonymous": submission.distribute_anonymously,
+            "coordinated_with": str(vendor_org_id) if vendor_org_id else None,
         },
     )
 

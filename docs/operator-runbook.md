@@ -477,7 +477,7 @@ An embargo is per-submission (`embargoes`, unique on `submission_id`).
 | `policy` | Meaning |
 | --- | --- |
 | `timer` | Releases at `release_at`. A `release_at` is required — check constraint. |
-| `coordinated` | Released when a coordination process concludes. Use `coordination_notes`. |
+| `coordinated` | Waits for the vendor named on it; releases at `release_at`, its backstop, if nobody acts. See "Coordinated embargoes" below. |
 | `manual` | Released when an operator says so. |
 
 | `status` | Meaning |
@@ -519,10 +519,41 @@ Operationally this means:
   content. The release's `embargo.released` row then carries
   `content_problem`; treat that as a handling incident for the content named.
 
+### Coordinated embargoes (Q53)
+
+For a pre-disclosure finding whose release waits on the vendor's fix. When
+distributing, choose the vendor under "Coordinate with vendor" in the portal
+(or send `coordinating_vendor_org_id`). It must be an active `vendor`
+organisation. The hold-until time is the **backstop**: left empty, it is the
+instance's default (30 days, `GET`/`PUT
+/api/v1/admin/instance/coordinated-backstop`, which a `system_admin` changes
+and the audit records; embargoes already set keep their date).
+
+1. Tell the vendor the submission id out of band, as the coordination already
+   runs. Its people or certificate list what waits for them (`GET
+   /api/v1/embargoes/awaiting-vendor`) and say when they are ready (`POST
+   /api/v1/embargoes/{id}/vendor-ready`). Anything not naming them answers 404,
+   so they learn of no other embargo.
+2. The vendor's word releases **nothing**. It writes an `embargo.vendor_ready`
+   audit row and a warning, and lists the embargo on the status page under
+   **Coordinated embargoes: vendor ready**. Check that list daily while any
+   coordinated embargo is open.
+3. Confirm with the vendor through the coordination already running (the
+   signal is the word of whoever holds its certificate, R57), then an editor
+   releases it early from the submission's page ("Release embargo now", with a
+   reason), which re-checks the content rules as any early release does.
+4. If nobody acts, the backstop releases it by the clock, held to the content
+   rules like a timer. To move the backstop, extend it **with a reason**;
+   the endpoint refuses an extension without one, because the vendor and the
+   circles were told the date.
+
+A held coordinated embargo keeps its vendor; extending it puts it back on its
+backstop, still coordinated.
+
 ### Extending
 
-`POST /api/v1/submissions/{id}/embargo/extend` with the new `release_at`, or
-the submission's page in the portal; `isac_editor` only. It moves the
+`POST /api/v1/submissions/{id}/embargo/extend` with the new `release_at`;
+`isac_editor` only (the portal has no extend button). It moves the
 `distributions` rows' `date_added` for the affected objects, because that
 column — not the embargo row — is the gate. Never edit those rows by hand: the
 endpoint takes the publication lock, and refuses an embargo already released
@@ -535,8 +566,8 @@ which it was.
 
 ### Lifting early
 
-`POST /api/v1/submissions/{id}/embargo/release` with a `reason`, or the portal;
-`isac_editor` only. It sets `lifted_early`, re-checks the content rules, and
+`POST /api/v1/submissions/{id}/embargo/release` with a `reason`, or "Release
+embargo now" on the submission's page in the portal; `isac_editor` only. It sets `lifted_early`, re-checks the content rules, and
 stamps the next millisecond under the publication lock, so no poller misses it
 (CLAUDE.md §5). Never do this by hand. Legitimate when the vulnerability is exploited in the wild, the
 submitter patches early, or a third party publishes first.

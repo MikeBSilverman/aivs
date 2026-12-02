@@ -1,0 +1,16 @@
+Mutation M1303: a released embargo still answers the vendor, which learns its state by id
+Re-applies: the signal's lookup without the unreleased filter
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_a_released_embargo_is_no_longer_waiting_for_the_vendor
+
+diff --git a/packages/aivs-server/src/aivs_server/services/coordination.py b/packages/aivs-server/src/aivs_server/services/coordination.py
+--- a/packages/aivs-server/src/aivs_server/services/coordination.py
++++ b/packages/aivs-server/src/aivs_server/services/coordination.py
+@@ -168,7 +168,6 @@ async def record_vendor_ready(
+         .where(
+             Embargo.submission_id == submission_id,
+             Embargo.vendor_org_id == ctx.org_id,
+-            Embargo.status.in_(_UNRELEASED),
+         )
+         .with_for_update()
+         .execution_options(populate_existing=True)

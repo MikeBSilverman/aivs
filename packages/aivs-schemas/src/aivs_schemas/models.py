@@ -200,6 +200,10 @@ class DistributeRequest(_In):
 
     circle_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=100)]
     release_at: dt.datetime | None = None
+    #: Makes the embargo coordinated: this vendor organisation may say it is
+    #: ready to publish, and ``release_at`` is the backstop (the instance's
+    #: default when omitted). An editor still releases (Q53).
+    coordinating_vendor_org_id: uuid.UUID | None = None
     reason: Reason | None = None
 
     @field_validator("circle_ids")
@@ -480,6 +484,9 @@ class EmbargoOut(_Out):
     release_at: dt.datetime | None
     released_at: dt.datetime | None
     coordination_notes: str | None
+    #: The vendor a coordinated embargo waits for, and when it said it was ready.
+    vendor_org_id: uuid.UUID | None = None
+    vendor_ready_at: dt.datetime | None = None
 
 
 # ---------------------------------------------------------------------------

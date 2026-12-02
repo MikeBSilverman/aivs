@@ -211,6 +211,19 @@
     <div class="empty">None.</div>
   {% endif %}
 
+  <h3>Coordinated embargoes: vendor ready</h3>
+  <p class="muted small">The vendor named on each has said it is ready to publish. An editor releases it early from its submission page, which re-checks the content rules; otherwise it releases at its backstop. The default backstop is {{ status.coordinated_backstop_days }} days.</p>
+  {% if status.vendor_ready_embargoes %}
+    <ul>
+      {% for ready in status.vendor_ready_embargoes %}
+        <li data-vendor-ready="{{ ready.submission_id }}"><span class="mono">{{ ready.submission_id }}</span>:
+            <span class="mono">{{ ready.vendor }}</span> ready {{ ready.ready_at.strftime("%Y-%m-%d %H:%M") }}{% if ready.backstop %}, backstop {{ ready.backstop.strftime("%Y-%m-%d %H:%M") }}{% else %}, held{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty">None.</div>
+  {% endif %}
+
   <h3>Failing webhook endpoints</h3>
   {% if status.failing_webhooks %}
     <ul>

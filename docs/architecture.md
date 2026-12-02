@@ -400,6 +400,15 @@ and the backlog self-heals on restart. There is no code path in which a stalled
 background job releases content, and none in which a crashed one withholds it
 past its time.
 
+A **coordinated** embargo (Q53, `services/coordination.py`) is a timer whose
+editor named the vendor the release waits for. Its release time is a backstop,
+so the clock and the sweeper treat it exactly as a timer. The vendor's one
+write is `embargoes.vendor_ready_at`, through `POST
+/api/v1/embargoes/{id}/vendor-ready` on the staff login (the member login only
+reads `embargoes`); it changes no `date_added`, so it cannot make anything
+readable. Editors see it on the status page and release early, from the API or
+the portal, through the same `release_early_and_announce`.
+
 The sweeper is a plain `asyncio` task on the application lifespan
 (`main._sweep_embargoes`, one of the `background_components`), running every `AIVS_EMBARGO_SWEEP_INTERVAL_SECONDS`.
 A scheduling framework was considered and rejected: this is one `await

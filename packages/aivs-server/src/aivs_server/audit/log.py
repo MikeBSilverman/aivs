@@ -203,6 +203,9 @@ class AuditAction:
     EMBARGO_RELEASED = "embargo.released"
     EMBARGO_EXTENDED = "embargo.extended"
     EMBARGO_HELD = "embargo.held"
+    #: The vendor a coordinated embargo names said it is ready to publish (Q53).
+    EMBARGO_VENDOR_READY = "embargo.vendor_ready"
+    COORDINATED_BACKSTOP_CHANGED = "instance.coordinated_backstop_changed"
     SUBMISSION_TRANSITION_REFUSED = "submission.transition_refused"
 
     # Content access

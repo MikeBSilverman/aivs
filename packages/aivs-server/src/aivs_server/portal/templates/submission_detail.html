@@ -137,6 +137,21 @@
           it would hide the content from members who have already polled past it.
         </div>
       </div>
+      {% if distribute_vendors %}
+      <div class="field">
+        <label for="coordinating_vendor_org_id">Coordinate with vendor (optional)</label>
+        <select id="coordinating_vendor_org_id" name="coordinating_vendor_org_id">
+          <option value="">No: an ordinary embargo</option>
+          {% for vendor in distribute_vendors %}
+            <option value="{{ vendor.id }}">{{ vendor.name }}</option>
+          {% endfor %}
+        </select>
+        <div class="hint">
+          The vendor can say it is ready to publish; an editor then releases early.
+          The hold-until time is the backstop; left empty, it is the instance's default.
+        </div>
+      </div>
+      {% endif %}
       <button type="submit">Distribute</button>
     </form>
   {% endif %}

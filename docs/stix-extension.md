@@ -210,7 +210,7 @@ one and not the other.
 | `cvss_v4_vector` | string | `^CVSS:4\.0/`, ≤ 400 | |
 | `cvss_v4_base_score` | number | 0–10 | |
 | `cvss_v4_severity` | string | `none`\|`low`\|`medium`\|`high`\|`critical` | |
-| `embargo_policy` | string | `timer`\|`coordinated`\|`manual` | |
+| `embargo_policy` | string | `timer`\|`coordinated`\|`manual` | The submitter's stated intent, for the editor. It releases nothing: the editor sets the embargo at distribution, and a `coordinated` one there names the vendor, which may say it is ready, and has a backstop date (`operator-runbook.md` §5). |
 | `embargo_release_at` | string | STIX timestamp, `…Z` | The submitter's intended release instant. **Advisory metadata for the consumer; the authoritative gate is server-side visibility** (`distributions.date_added`). |
 | `remediation_summary` | string | ≤ 5000 | |
 | `workaround_available` | boolean | | |
@@ -516,7 +516,8 @@ Points to note: no `cve_id`, because `cve_status` is `pre-cve` and the schema
 `created_by_ref` here is the **hosting ISAC's** identity, because the submission
 set `distribute_anonymously`. The submitter remains resolvable to the ISAC
 through the receipts and audit trail, and to no one else. `embargo_policy` is
-`coordinated`, so no `embargo_release_at` is required.
+`coordinated`, so no `embargo_release_at` is required: the editor who distributes
+it names the vendor and the backstop.
 
 ### 7.3 An exploit chain
 

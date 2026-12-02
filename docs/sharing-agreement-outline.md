@@ -222,8 +222,9 @@ Once a member receives content, the embargo obligation is **entirely
 contractual**. AIVS has no technical control over what a member does with content
 it holds.
 
-Three embargo policies exist: `timer` (a fixed release time), `coordinated` (tied
-to an external process), and `manual`. An embargo may be extended or lifted early
+Three embargo policies exist: `timer` (a fixed release time), `coordinated` (the
+vendor named on it says when it is ready, an editor then releases, and a backstop
+date releases it if nobody acts), and `manual`. An embargo may be extended or lifted early
 by the ISAC; `lifted_early` is recorded as such.
 
 ### What the agreement should address

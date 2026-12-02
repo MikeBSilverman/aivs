@@ -1,0 +1,20 @@
+Mutation M1309: a coordinated embargo's backstop moves with no reason recorded
+Re-applies: extend_embargo without the coordinated reason check, as first written
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_extending_a_backstop_needs_a_reason
+
+diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
+--- a/packages/aivs-server/src/aivs_server/services/embargo.py
++++ b/packages/aivs-server/src/aivs_server/services/embargo.py
+@@ -344,11 +344,6 @@ async def extend_embargo(
+         # promise, exactly as withdrawal is after distribution.
+         msg = "this embargo has already been released and cannot be reinstated"
+         raise EmbargoError(msg)
+-    if embargo.vendor_org_id is not None and not reason:
+-        # Q53: the backstop is what the vendor and the circles were told; moving
+-        # it is an editor's decision that says why.
+-        msg = "extending a coordinated embargo's backstop needs a reason"
+-        raise EmbargoError(msg)
+     if embargo.release_at is not None and target < embargo.release_at:
+         msg = "an embargo can be extended but not shortened; release it early instead"
+         raise EmbargoError(msg)

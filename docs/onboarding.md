@@ -551,7 +551,7 @@ Choose at submission time:
 | --- | --- |
 | TLP designation | Must be at least as restrictive as the target circle's floor. |
 | `distribute_anonymously` | **On unless you ask for credit** (`--credit`, the portal's "credit my firm", or `false` in the API). Rewrites `created_by_ref` to the ISAC's identity and withholds you from every member-facing view. **The ISAC still knows.** Anonymity is from other members, not from the ISAC. Once a version of an object has been distributed, later versions keep its choice; for the other one, file a new object. |
-| Embargo policy | `timer` (requires a release time), `coordinated`, or `manual`. |
+| Embargo policy | `timer` (requires a release time), `coordinated`, or `manual`. Your stated intent: the ISAC's editor sets the embargo when distributing. For `coordinated`, the editor names the vendor, which can say it is ready to publish, and a backstop date (30 days unless the instance changes it); the editor then releases. |
 
 ```console
 $ aivs submit finding.json --title "Auth bypass in Meridian Gateway" --scope own_product

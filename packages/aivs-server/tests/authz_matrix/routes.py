@@ -109,6 +109,17 @@ class RouteClass(enum.StrEnum):
     PAUSE = "pause"
     #: Releasing it: an editor.
     RESUME = "resume"
+    #: A vendor's word on the coordinated embargoes naming it (Q53): an active
+    #: vendor organisation's people and certificates, which no principal here
+    #: is; so every principal 403, before any lookup. The allow side, and the
+    #: one 404 for an embargo naming another vendor, are in
+    #: ``unit/test_coordinated_embargo.py``.
+    VENDOR_SIGNAL = "vendor signal"
+    #: Reading the default backstop of a coordinated embargo: editors and
+    #: system admins.
+    BACKSTOP_READ = "backstop read"
+    #: Changing it: a system admin, who runs the instance.
+    BACKSTOP_SET = "backstop set"
     #: Choosing what the audit stream serves of its own reading: the system
     #: admin, who runs the instance; nobody else, auditors included.
     AUDIT_STREAM_MODE = "audit stream mode"
@@ -978,6 +989,30 @@ ROUTES: tuple[RouteCase, ...] = (
         "/api/v1/instance/distribution/resume",
         RouteClass.RESUME,
         _fixed(f"{API}/instance/distribution/resume", {"reason": "matrix: incident drill"}),
+    ),
+    RouteCase(
+        "GET",
+        "/api/v1/embargoes/awaiting-vendor",
+        RouteClass.VENDOR_SIGNAL,
+        _fixed(f"{API}/embargoes/awaiting-vendor"),
+    ),
+    RouteCase(
+        "POST",
+        "/api/v1/embargoes/{submission_id}/vendor-ready",
+        RouteClass.VENDOR_SIGNAL,
+        lambda world: (f"{API}/embargoes/{world.submissions['extend']}/vendor-ready", None),
+    ),
+    RouteCase(
+        "GET",
+        "/api/v1/admin/instance/coordinated-backstop",
+        RouteClass.BACKSTOP_READ,
+        _fixed(f"{API}/admin/instance/coordinated-backstop"),
+    ),
+    RouteCase(
+        "PUT",
+        "/api/v1/admin/instance/coordinated-backstop",
+        RouteClass.BACKSTOP_SET,
+        _fixed(f"{API}/admin/instance/coordinated-backstop", {"days": 30}),
     ),
     RouteCase(
         "PUT",

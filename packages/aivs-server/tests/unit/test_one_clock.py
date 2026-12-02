@@ -86,7 +86,12 @@ async def test_distribution_stamps_date_added_on_the_database_clock(
 
     before = await database_now(session)
     result = await distribute_submission(
-        session, isac_ctx, submission, key=TEST_ATTRIBUTION_KEY, circle_ids=[circle.id]
+        session,
+        isac_ctx,
+        submission,
+        key=TEST_ATTRIBUTION_KEY,
+        circle_ids=[circle.id],
+        vendor_org_id=None,
     )
 
     assert result.date_added > before, "stamped below an instant the database had passed"
@@ -106,6 +111,7 @@ async def embargoed(session, isac_ctx, make_validated, make_circle):
         circle_ids=[circle.id],
         release_at=release_at,
         key=TEST_ATTRIBUTION_KEY,
+        vendor_org_id=None,
     )
     await session.commit()
     return submission.id, circle

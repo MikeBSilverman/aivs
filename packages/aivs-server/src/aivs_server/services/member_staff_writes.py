@@ -106,6 +106,7 @@ from aivs_server.services.contributions import (
     publish_if_post_moderated,
     submit_submission,
 )
+from aivs_server.services.coordination import record_vendor_ready
 from aivs_server.services.inbox import receive_envelope
 from aivs_server.services.member_settings import (
     change_notification_settings,
@@ -131,6 +132,7 @@ __all__ = [
     "record_own_posture",
     "register_own_webhook",
     "revoke_own_certificate",
+    "say_vendor_ready",
     "set_notification_settings",
     "set_own_default_depth",
     "submit_own_submission",
@@ -579,6 +581,24 @@ async def _flush_new_person(writer: AsyncSession) -> None:
     except IntegrityError as exc:
         msg = "a person with this address already exists"
         raise OperatorError(msg) from exc
+
+
+async def say_vendor_ready(
+    session: AsyncSession, ctx: AuthContext, *, submission_id: uuid.UUID
+) -> bool:
+    """Record that the caller's vendor firm is ready to publish. ``False`` if no
+    unreleased embargo on ``submission_id`` names it.
+
+    Here because the member login holds only SELECT on ``embargoes``: with
+    UPDATE, SQL on the member path could mark every vendor ready on every
+    coordinated embargo. The row is chosen by ``ctx.org_id``, never by a
+    caller's word.
+    """
+    async with _writer(session, ctx) as writer:
+        embargo = await record_vendor_ready(
+            writer, ctx, submission_id=submission_id, now=await database_now(writer)
+        )
+        return embargo is not None
 
 
 async def deactivate_person(

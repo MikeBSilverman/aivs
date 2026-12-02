@@ -25,7 +25,14 @@ from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from aivs_schemas.enums import TLP, ReadingDepth, SubmissionState
+from aivs_schemas.enums import (
+    TLP,
+    EmbargoStatus,
+    OrgStatus,
+    OrgType,
+    ReadingDepth,
+    SubmissionState,
+)
 from aivs_schemas.models import SubmissionCreate
 from aivs_server.audit.log import AuditAction, account_reference, record_independently
 from aivs_server.auth.attribution_key import AttributionKey
@@ -38,6 +45,7 @@ from aivs_server.auth.deps import (
     request_source_ip,
 )
 from aivs_server.auth.policy import (
+    can_change_embargo,
     can_confirm_proxy_filing,
     can_review_submissions,
     can_transition_submission,
@@ -62,6 +70,7 @@ from aivs_server.db.models import (
     Acknowledgment,
     Circle,
     Distribution,
+    Embargo,
     Organization,
     StixObject,
     Submission,
@@ -87,6 +96,7 @@ from aivs_server.portal.submitter_view import lint_hits, telemetry_rows
 from aivs_server.services.attribution import is_submitted_by, submissions_filed_by
 from aivs_server.services.bulk_validation import GroupMemberNotFoundError, validate_group
 from aivs_server.services.distribution import DistributionError, distribute_submission
+from aivs_server.services.embargo import release_early_and_announce
 from aivs_server.services.isac_drafts import WaitingDraft, waiting_isac_drafts
 from aivs_server.services.member_staff_reads import (
     first_pass_of,
@@ -667,6 +677,7 @@ async def submission_detail(
             ],
             "actions": actions,
             "distribute_circles": circles,
+            "distribute_vendors": await _coordinating_vendors(session) if circles else [],
             "receipts": receipts,
             "telemetry": await telemetry_rows(session, ctx, submission, key=key),
             "lint_hits": await lint_hits(session, ctx, submission, key=key),
@@ -761,6 +772,18 @@ async def _available_actions(
                 "reason": False,
             },
         )
+    if can_change_embargo(ctx) and await _embargo_waiting(session, submission.id):
+        # Q53: how an editor acts on a coordinated embargo's vendor saying it is
+        # ready, and the escape hatch for any embargo. Re-checks the content rules.
+        actions.append(
+            {
+                "verb": "release_embargo",
+                "label": "Release embargo now",
+                "primary": False,
+                "acknowledge": [],
+                "reason": True,
+            }
+        )
     if is_isac_editor(ctx) and revocable(submission):
         actions.append(
             {
@@ -809,6 +832,36 @@ async def _available_actions(
         ]
 
     return actions, circles
+
+
+async def _embargo_waiting(session: SessionDep, submission_id: uuid.UUID) -> bool:
+    """Whether the submission has an embargo that has not yet been released."""
+    status_now = await session.scalar(
+        select(Embargo.status).where(Embargo.submission_id == submission_id)
+    )
+    return status_now in (EmbargoStatus.PENDING, EmbargoStatus.EXTENDED)
+
+
+async def _coordinating_vendors(session: SessionDep) -> list[dict[str, str]]:
+    """The organisations an editor may name as a coordinated embargo's vendor (Q53)."""
+    rows = await session.execute(
+        select(Organization.id, Organization.name)
+        .where(Organization.org_type == OrgType.VENDOR, Organization.status == OrgStatus.ACTIVE)
+        .order_by(Organization.name)
+    )
+    return [{"id": str(org_id), "name": name} for org_id, name in rows.all()]
+
+
+def _parse_coordinating_vendor(form: Any) -> uuid.UUID | None:
+    """The vendor the distribute form names, or ``None`` for an ordinary embargo."""
+    raw = str(form.get("coordinating_vendor_org_id") or "").strip()
+    if not raw:
+        return None
+    try:
+        return uuid.UUID(raw)
+    except ValueError as exc:
+        message = "the coordinating vendor could not be read"
+        raise SubmissionError(message) from exc
 
 
 # ---------------------------------------------------------------------------
@@ -888,8 +941,10 @@ async def perform_action(
         "validate": SubmissionState.VALIDATED,
         "withdraw": SubmissionState.WITHDRAWN,
     }
-    if verb not in {"distribute", "confirm", "revoke", *targets}:
+    if verb not in {"distribute", "confirm", "revoke", "release_embargo", *targets}:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+    if verb == "release_embargo":
+        require(can_change_embargo(ctx), "embargo_release_requires_isac_editor")
 
     if verb == "distribute":
         # Refuse before acting, exactly as the native API does. distribute_submission
@@ -960,6 +1015,11 @@ async def _perform_verb(
     elif verb == "revoke":
         reason = str((await request.form()).get("reason", "")).strip()
         await revoke_contribution(session, ctx, submission, key=key, reason=reason)
+    elif verb == "release_embargo":
+        release_reason = str((await request.form()).get("reason", "")).strip() or None
+        await release_early_and_announce(
+            session, ctx, key=key, submission_id=submission.id, reason=release_reason
+        )
     elif verb == "submit":
         await submit_own_submission(
             session,
@@ -989,9 +1049,16 @@ async def _distribute_from_portal(
     submission: Submission,
     key: AttributionKey,
 ) -> None:
-    circle_ids, release_at = _parse_distribute_form(await request.form())
+    form = await request.form()
+    circle_ids, release_at = _parse_distribute_form(form)
     result = await distribute_submission(
-        session, ctx, submission, circle_ids=circle_ids, release_at=release_at, key=key
+        session,
+        ctx,
+        submission,
+        circle_ids=circle_ids,
+        release_at=release_at,
+        vendor_org_id=_parse_coordinating_vendor(form),
+        key=key,
     )
     await apply_transition(session, ctx, submission, SubmissionState.DISTRIBUTED, key=key)
     # The same queue the API path writes, in the same transaction as the

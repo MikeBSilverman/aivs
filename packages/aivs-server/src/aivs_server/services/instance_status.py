@@ -38,6 +38,7 @@ from aivs_server.db.models import (
 )
 from aivs_server.observability import HEARTBEATS, ComponentReport
 from aivs_server.services.connection_health import StaleConnection, stale_connections
+from aivs_server.services.coordination import backstop_days
 from aivs_server.services.isac_drafts import StaleDrafts, stale_isac_drafts
 
 __all__ = [
@@ -78,6 +79,11 @@ class InstanceStatus:
     #: passed, still waiting for an editor: a hold nobody sees is a release
     #: that silently never happens.
     held_embargoes: list[dict[str, Any]]
+    #: Coordinated embargoes whose vendor has said it is ready, waiting for an
+    #: editor to release them (Q53). This list is how the editors hear of it.
+    vendor_ready_embargoes: list[dict[str, Any]]
+    #: The backstop a coordinated embargo gets when its editor gives no date.
+    coordinated_backstop_days: int
     #: The ISAC's and the automation's drafts that have waited for an editor
     #: past ``isac_drafts.STALE_AFTER``; a KEV one stalls its record.
     stale_drafts: StaleDrafts
@@ -281,6 +287,27 @@ async def _held_embargoes(session: AsyncSession) -> list[dict[str, Any]]:
     ]
 
 
+async def _vendor_ready_embargoes(session: AsyncSession) -> list[dict[str, Any]]:
+    """Each unreleased embargo whose vendor said it is ready, oldest signal first."""
+    rows = await session.execute(
+        select(
+            Embargo.submission_id, Embargo.vendor_ready_at, Embargo.release_at, Organization.slug
+        )
+        .join(Organization, Organization.id == Embargo.vendor_org_id)
+        .where(_unreleased(), Embargo.vendor_ready_at.is_not(None))
+        .order_by(Embargo.vendor_ready_at)
+    )
+    return [
+        {
+            "submission_id": str(submission_id),
+            "vendor": vendor,
+            "ready_at": ready_at,
+            "backstop": backstop,
+        }
+        for submission_id, ready_at, backstop, vendor in rows.all()
+    ]
+
+
 async def _recent_detections(session: AsyncSession, now: dt.datetime) -> list[dict[str, Any]]:
     rows = await session.execute(
         select(AuditLog.at, AuditLog.details)
@@ -364,6 +391,8 @@ async def gather_status(
         failing_webhooks=await _failing_webhooks(session),
         undelivered_email=await _undelivered_email(session, email_max_attempts),
         held_embargoes=await _held_embargoes(session),
+        vendor_ready_embargoes=await _vendor_ready_embargoes(session),
+        coordinated_backstop_days=await backstop_days(session),
         stale_drafts=await stale_isac_drafts(session, now=now),
         detections=await _recent_detections(session, now),
         proposed_quarantines=await _proposed_quarantines(session, now),

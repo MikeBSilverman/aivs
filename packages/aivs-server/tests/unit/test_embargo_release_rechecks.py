@@ -207,6 +207,7 @@ async def test_a_held_embargo_does_not_stop_the_sweeper_releasing_another(
         circle_ids=[world["circle"].id],
         release_at=dt.datetime.now(dt.UTC) + DAY,
         key=TEST_ATTRIBUTION_KEY,
+        vendor_org_id=None,
     )
     await session.commit()
     elapsed = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1)

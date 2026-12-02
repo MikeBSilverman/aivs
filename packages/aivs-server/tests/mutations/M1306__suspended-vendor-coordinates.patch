@@ -1,0 +1,17 @@
+Mutation M1306: a suspended vendor, which could never signal, is named as the party
+Re-applies: require_coordinating_vendor without its status check
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_the_coordinating_party_must_be_an_active_vendor[vendor-suspended]
+
+diff --git a/packages/aivs-server/src/aivs_server/services/coordination.py b/packages/aivs-server/src/aivs_server/services/coordination.py
+--- a/packages/aivs-server/src/aivs_server/services/coordination.py
++++ b/packages/aivs-server/src/aivs_server/services/coordination.py
+@@ -135,7 +135,7 @@ async def require_coordinating_vendor(session: AsyncSession, vendor_org_id: uuid
+     if vendor is None or vendor.org_type is not OrgType.VENDOR:
+         msg = "a coordinated embargo names a vendor organisation as its party"
+         raise CoordinationError(msg)
+-    if vendor.status is not OrgStatus.ACTIVE:
++    if vendor.status is OrgStatus.OFFBOARDED:
+         msg = "the coordinating vendor is not active, so it could not say it is ready"
+         raise CoordinationError(msg)
+ 

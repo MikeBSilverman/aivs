@@ -6,8 +6,8 @@ Expect red: packages/aivs-server/tests/unit/test_extension_definitions_served.py
 diff --git a/packages/aivs-server/src/aivs_server/main.py b/packages/aivs-server/src/aivs_server/main.py
 --- a/packages/aivs-server/src/aivs_server/main.py
 +++ b/packages/aivs-server/src/aivs_server/main.py
-@@ -450,7 +450,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
-     app.include_router(people.router)
+@@ -452,7 +452,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
+     app.include_router(coordination.router)
      app.include_router(documents.router)
      app.include_router(proposals.router)
 -    app.include_router(extension_definitions.router)

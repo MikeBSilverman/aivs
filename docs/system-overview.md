@@ -159,7 +159,7 @@ Each condition says how to check it and which VEX justification applies if it do
 **Embargoes.**
 - An embargo is a future release instant, enforced on every read.
 - An editor can extend or release early. Release times may not be backdated, because members' polling never looks backwards.
-- Embargo policies are `timer`, `coordinated` and `manual`.
+- Embargo policies are `timer`, `coordinated` and `manual`. A coordinated embargo names its vendor, which can say it is ready to publish; an editor then releases it, and a backstop date (30 days by default, a system admin's setting) releases it if nobody acts. The vendor's word releases nothing.
 
 **Distribution.**
 - One transaction covers the visibility rows, the state change and the audit record, so a member paging concurrently sees all of it or none.
@@ -345,6 +345,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 | I | Text documents with immutable sealed versions, comments, document-only grants with expiry and sharing codes; finishing files a STIX `report`; versioned amendments (409 when stale) and proposals on received objects |
 | — | Search over what the caller may read (SF-11) |
 | — | A member firm's people managed in the app: its org admin or ISAC membership staff invite analysts, admins and auditors, who enrol themselves with a one-time code on their firm's certificate; deactivation ends their sessions (SF-110) |
+| — | Coordinated embargoes: the editor names the vendor; the vendor says it is ready, which alerts the editors and releases nothing; an editor releases from the API or portal, or a backstop (30 days by default, a system admin's setting) does (Q53, SF-111; R47 closed) |
 | — | The STIX extension definitions served for members' TIPs to import (SF-107; schema URLs still placeholders, R55); the 90-day address rule applied to Sigma, Snort, Suricata, KQL and SPL rules as well as STIX patterns (SF-46) |
 
 **Remaining, in order**
@@ -380,6 +381,5 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 
 ### Open points
 
-1. **The coordinated embargo release is not built.** The `coordinated` embargo policy is documented as advisory in both extension schemas: the server never releases on a vendor's acknowledgement. Building that release, or refusing the value at ingest, is a plan item.
-2. **The extension schema URLs are placeholders.** They name `schemas.aivs.example` until the project's permanent schema domain is chosen, which must happen before the first production instance (threat model R55).
-3. **Nothing is proved at production scale.** The performance and recovery figures are targets without tests (`non-functional-requirements.md`, "Targets").
+1. **The extension schema URLs are placeholders.** They name `schemas.aivs.example` until the project's permanent schema domain is chosen, which must happen before the first production instance (threat model R55).
+2. **Nothing is proved at production scale.** The performance and recovery figures are targets without tests (`non-functional-requirements.md`, "Targets").

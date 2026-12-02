@@ -1,0 +1,17 @@
+Mutation M1307: a coordinated embargo with no date given has no backstop
+Re-applies: the requested release time without the instance's default
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_naming_a_vendor_makes_the_embargo_coordinated_with_the_default_backstop
+
+diff --git a/packages/aivs-server/src/aivs_server/services/distribution.py b/packages/aivs-server/src/aivs_server/services/distribution.py
+--- a/packages/aivs-server/src/aivs_server/services/distribution.py
++++ b/packages/aivs-server/src/aivs_server/services/distribution.py
+@@ -250,7 +250,7 @@ async def _requested_release(
+         await require_coordinating_vendor(session, vendor_org_id)
+     except CoordinationError as exc:
+         raise DistributionError(str(exc)) from exc
+-    return release_at or await coordinated_backstop(session, now)
++    return release_at
+ 
+ 
+ def _validate_release_time(release_at: dt.datetime | None, now: dt.datetime) -> None:

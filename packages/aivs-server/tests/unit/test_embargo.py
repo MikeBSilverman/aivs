@@ -407,7 +407,12 @@ async def test_an_immediate_distribution_is_not_an_embargo(
     submission = await session.get(Submission, await make_validated("immediate"))
 
     result = await distribute_submission(
-        session, isac_ctx, submission, key=TEST_ATTRIBUTION_KEY, circle_ids=[circle.id]
+        session,
+        isac_ctx,
+        submission,
+        key=TEST_ATTRIBUTION_KEY,
+        circle_ids=[circle.id],
+        vendor_org_id=None,
     )
     await session.commit()
 
@@ -429,6 +434,7 @@ async def test_a_distribution_held_past_the_next_millisecond_is_an_embargo(
         circle_ids=[circle.id],
         release_at=dt.datetime.now(dt.UTC) + dt.timedelta(minutes=1),
         key=TEST_ATTRIBUTION_KEY,
+        vendor_org_id=None,
     )
     await session.commit()
 

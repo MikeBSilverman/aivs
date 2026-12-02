@@ -56,7 +56,6 @@ from aivs_server.auth.policy import (
     require,
     uses_staff_database,
 )
-from aivs_server.db.clock import database_now
 from aivs_server.db.models import (
     Distribution,
     Embargo,
@@ -66,7 +65,6 @@ from aivs_server.db.models import (
     SubmissionTriage,
 )
 from aivs_server.notify.events import (
-    circle_ids_for_submission,
     queue_visibility_notifications,
 )
 from aivs_server.services.attribution import (
@@ -76,7 +74,7 @@ from aivs_server.services.attribution import (
     submitter_shown_to,
 )
 from aivs_server.services.distribution import DistributionError, distribute_submission
-from aivs_server.services.embargo import EmbargoError, extend_embargo, release_embargo_now
+from aivs_server.services.embargo import EmbargoError, extend_embargo, release_early_and_announce
 from aivs_server.services.member_staff_reads import first_pass_of, submission_history
 from aivs_server.services.member_staff_writes import (
     submit_own_submission,
@@ -507,6 +505,7 @@ async def distribute(
             submission,
             circle_ids=payload.circle_ids,
             release_at=payload.release_at,
+            vendor_org_id=payload.coordinating_vendor_org_id,
             key=key,
         )
         await apply_transition(
@@ -554,21 +553,8 @@ async def release_embargo(
     require(can_change_embargo(ctx), "embargo_release_requires_isac_editor")
 
     try:
-        await release_embargo_now(
+        await release_early_and_announce(
             session, ctx, key=key, submission_id=submission.id, reason=payload.reason
-        )
-        # Early release is the second moment content becomes visible, and the
-        # one where telling members promptly matters most: the reason to release
-        # early is that something is being exploited now. On the database's
-        # clock, because memberships are bounded by it (see db.clock).
-        released_at = await database_now(session)
-        await queue_visibility_notifications(
-            session,
-            key=key,
-            submission_id=submission.id,
-            circle_ids=await circle_ids_for_submission(session, submission.id),
-            visible_at=released_at,
-            now=released_at,
         )
         await session.commit()
     except _CLIENT_ERRORS as exc:
@@ -590,7 +576,9 @@ async def extend_embargo_endpoint(
     """Push an embargo further out. Hosting ISAC only.
 
     Reuses ``DistributeRequest`` for its ``release_at`` validation; the circle
-    list it carries is ignored, since extension does not change who receives.
+    list and vendor it carries are ignored, since extension changes neither who
+    receives nor who coordinates. A coordinated embargo's extension needs a
+    ``reason`` (Q53).
     """
     submission = await _require_visible_submission(
         session, ctx, submission_id, for_update=uses_staff_database(ctx), key=key

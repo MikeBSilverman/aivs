@@ -1,0 +1,17 @@
+Mutation M1312: a reviewer who can see a submission releases its embargo from the portal
+Re-applies: the portal's release verb without its editor check
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_a_reviewer_who_is_not_an_editor_cannot_release_from_the_portal
+
+diff --git a/packages/aivs-server/src/aivs_server/portal/routes.py b/packages/aivs-server/src/aivs_server/portal/routes.py
+--- a/packages/aivs-server/src/aivs_server/portal/routes.py
++++ b/packages/aivs-server/src/aivs_server/portal/routes.py
+@@ -943,8 +943,6 @@ async def perform_action(
+     }
+     if verb not in {"distribute", "confirm", "revoke", "release_embargo", *targets}:
+         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
+-    if verb == "release_embargo":
+-        require(can_change_embargo(ctx), "embargo_release_requires_isac_editor")
+ 
+     if verb == "distribute":
+         # Refuse before acting, exactly as the native API does. distribute_submission

@@ -1,0 +1,17 @@
+Mutation M1301: the sweeper re-checks timers only, so a coordinated backstop releases content that no longer passes
+Re-applies: the hold query on `policy == TIMER`, as it was before coordinated embargoes existed
+
+Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_the_sweeper_holds_a_coordinated_embargo_whose_content_no_longer_passes
+
+diff --git a/packages/aivs-server/src/aivs_server/services/embargo.py b/packages/aivs-server/src/aivs_server/services/embargo.py
+--- a/packages/aivs-server/src/aivs_server/services/embargo.py
++++ b/packages/aivs-server/src/aivs_server/services/embargo.py
+@@ -107,7 +107,7 @@ HELD_UNTIL_RELEASED: Final[dt.datetime] = dt.datetime(9999, 12, 31, tzinfo=dt.UT
+ 
+ 
+ #: Policies whose content the clock releases with nobody present.
+-_ON_A_CLOCK: Final[tuple[EmbargoPolicy, ...]] = (EmbargoPolicy.TIMER, EmbargoPolicy.COORDINATED)
++_ON_A_CLOCK: Final[tuple[EmbargoPolicy, ...]] = (EmbargoPolicy.TIMER,)
+ 
+ 
+ class EmbargoError(ValueError):

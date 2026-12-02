@@ -89,7 +89,7 @@
           ]
         },
         "embargo_policy": {
-          "description": "The submitter's stated embargo intent. Advisory metadata for the consumer, like embargo_release_at: the server releases content by its own embargo record, on a timer or by an editor's early release, and does not yet release anything on a vendor's acknowledgement, whatever this says.",
+          "description": "The submitter's stated embargo intent, for the ISAC's editor and the consumer. Like embargo_release_at it releases nothing: the server releases by its own embargo record, which the editor sets at distribution. A coordinated embargo there names the vendor, which may say it is ready to publish, and has a backstop date; an editor releases it, or the backstop does.",
           "type": "string",
           "enum": [
             "timer",

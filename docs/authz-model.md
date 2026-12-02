@@ -264,7 +264,10 @@ caller's org belongs to, at the role shown.
 | Record a firm's mail domains, or approve or reject a change Salesforce proposes; map it to a directory group or a Salesforce Account | N | N | N | N | `isac_membership` | N |
 | **Embargoes** |
 | Set an embargo (a release time, at distribution) | N | N | N | N | `isac_editor` | N |
-| Lift or extend an embargo | N | N | N | N | `isac_editor` | N |
+| Lift or extend an embargo (extending a coordinated one needs a reason) | N | N | N | N | `isac_editor` | N |
+| Name a vendor at distribution, making the embargo coordinated (Q53) | N | N | N | N | `isac_editor` | N |
+| Say a coordinated embargo is ready to publish; list those waiting [^vendor] | N | vendor org, named on it | vendor org, named on it | vendor org, named on it | N | N |
+| Change the default backstop of a coordinated embargo | N | N | N | N | `system_admin` | N |
 | **Acknowledgments** |
 | Record `acknowledged` / `actioned` [^ack] | N | own org | own org | own org | N | N |
 | **Documents, proposals, search** (rules in §7a) |
@@ -311,6 +314,13 @@ rotation against the native API with the outgoing certificate.
 
 ---
 
+
+[^vendor]: Any person or certificate of an active `vendor` organisation, but only
+    on an unreleased embargo whose editor named that organisation; any other
+    embargo, released or absent, is one 404 (`services.coordination`). The
+    signal releases nothing: an editor releases early, or the backstop's clock
+    does. Only an ISAC editor distributes, so a vendor's certificate is never
+    a way to publish (Q53, SF-111).
 
 [^ack]: The hosting ISAC is deliberately **not** able to acknowledge a member's
     submission, despite being able to do most things a member can. An
@@ -360,8 +370,9 @@ the ceiling (`tlp_ceiling`, `tlp_ceiling_clause`, `within_tlp_ceiling`,
 `can_hold_evidence_pack`, `can_read_own_lead_time`, `can_manage_own_webhooks`,
 `can_register_webhook`); the ISAC (`can_record_mail_domains`,
 `can_map_directory_group`, `can_view_instance_status`,
-`can_pause_distribution`, `can_resume_distribution`); audit (`can_read_audit`,
-`audit_scope`).
+`can_pause_distribution`, `can_resume_distribution`,
+`can_read_coordinated_backstop`, `can_set_coordinated_backstop`); vendors
+(`can_speak_for_vendor`); audit (`can_read_audit`, `audit_scope`).
 
 `require(allowed, reason)` raises `PolicyDeniedError(reason)` — letting a router read
 as `require(can_read_circle(ctx, cid), "circle_read")` rather than growing its
@@ -561,6 +572,9 @@ instead; whoever cannot read the object gets the 404 an absent id gets.
 | circle screens (portal) | sign in | 403 | 403 | sign in | sign in | sign in | 403 | ✓ | ✓ | 403 |
 | pause | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✓ | 403 | ✓ |
 | resume | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✓ | 403 | 403 |
+| vendor signal | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 |
+| backstop read | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✓ | 403 | ✓ |
+| backstop set | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✓ |
 | audit stream mode | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | ✓ |
 | status page (portal) | sign in | 403 | 403 | sign in | sign in | sign in | 403 | 403 | ✓ | ✓ |
 | content response | ✓ | ✓ | ✓ | ✓ | 404 | 404 | 404 | 404 | 404 | 404 |
@@ -612,6 +626,11 @@ The matrix does not claim:
 - audit content.
 - any principal that does not exist yet. The researcher and government
   organisations, and delegated providers, are listed in `principals.py` with the phase that adds them, and are not faked.
+- the allow side of `vendor signal`. Only an active vendor organisation's
+  people and certificates may say a coordinated embargo naming it is ready
+  (Q53), and no column is a vendor, so every cell is 403. The vendor's own
+  answers, and the single 404 for an embargo naming another vendor or none,
+  are proved in `unit/test_coordinated_embargo.py` (SF-111).
 
 **The auditors** (`ISAC auditor session`, `member auditor session`) are not
 columns either: their row is a rule (`_auditor` in the matrix). On `audit read`

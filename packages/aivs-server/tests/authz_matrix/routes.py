@@ -186,6 +186,9 @@ class RouteClass(enum.StrEnum):
     PROPOSAL_WITHDRAW = "proposal withdraw"
     #: Signing in through the ISAC's IdP: absent (404) unless member SSO is on.
     SSO_SIGN_IN = "sso sign in"
+    #: The member directory's SCIM (Q46): no session or certificate opens it,
+    #: only the directory's bearer token, which no principal here holds: 401.
+    DIRECTORY_SCIM = "directory scim"
     #: Signing in and out: the same for every caller.
     SIGN_IN = "sign in"
     #: Liveness, readiness and metrics, for the orchestrator: everyone.
@@ -237,6 +240,8 @@ def _bundle(name: str) -> dict[str, Any]:
 
 
 _SEARCH_TERMS = "q=matrix+or+quiet"
+#: Any id: SCIM refuses the caller before it looks one up.
+_SCIM_PERSON = "00000000-0000-4000-8000-000000000001"
 
 
 def _new_submission(_world: World) -> tuple[str, dict[str, Any]]:
@@ -1123,6 +1128,33 @@ ROUTES: tuple[RouteCase, ...] = (
         RouteClass.SSO_SIGN_IN,
         _fixed("/portal/sso/callback"),
         is_portal=True,
+    ),
+    # ----- the member directory's SCIM (Q46) -------------------------------
+    RouteCase("GET", "/scim/v2/Users", RouteClass.DIRECTORY_SCIM, _fixed("/scim/v2/Users")),
+    RouteCase("POST", "/scim/v2/Users", RouteClass.DIRECTORY_SCIM, _fixed("/scim/v2/Users", {})),
+    RouteCase(
+        "GET",
+        "/scim/v2/Users/{person_id}",
+        RouteClass.DIRECTORY_SCIM,
+        _fixed(f"/scim/v2/Users/{_SCIM_PERSON}"),
+    ),
+    RouteCase(
+        "PATCH",
+        "/scim/v2/Users/{person_id}",
+        RouteClass.DIRECTORY_SCIM,
+        _fixed(f"/scim/v2/Users/{_SCIM_PERSON}", {"Operations": []}),
+    ),
+    RouteCase(
+        "PUT",
+        "/scim/v2/Users/{person_id}",
+        RouteClass.DIRECTORY_SCIM,
+        _fixed(f"/scim/v2/Users/{_SCIM_PERSON}", {"active": False}),
+    ),
+    RouteCase(
+        "DELETE",
+        "/scim/v2/Users/{person_id}",
+        RouteClass.DIRECTORY_SCIM,
+        _fixed(f"/scim/v2/Users/{_SCIM_PERSON}"),
     ),
     # ----- text documents (Phase I) ----------------------------------------
     RouteCase("GET", "/api/v1/documents", RouteClass.LISTING, _fixed(f"{API}/documents")),

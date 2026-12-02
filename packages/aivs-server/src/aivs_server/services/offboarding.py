@@ -94,6 +94,8 @@ async def _pseudonymise_operators(session: AsyncSession, org_id: uuid.UUID) -> i
         # pseudonymised row to anyone who can query the IdP (T17).
         operator.federated_issuer = None
         operator.federated_subject = None
+        # Nobody may turn an offboarded person back on, the directory included.
+        operator.directory_deactivated_at = None
         operator.is_active = False
         count += 1
     return count

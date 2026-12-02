@@ -236,6 +236,33 @@ async def _posture_export_burst(
     ]
 
 
+async def _directory_deactivation_burst(
+    session: AsyncSession, now: dt.datetime, window: dt.timedelta, threshold: int
+) -> list[Finding]:
+    """The member directory turning many people off at once (Q46, R54).
+
+    A leaver is one call; a burst is a reorganisation, a directory mistake, or
+    someone holding the SCIM token. Only the first two are anybody's plan.
+    """
+    bursts = await _audit_bursts(
+        session,
+        action=AuditAction.OPERATOR_DIRECTORY_DEACTIVATED,
+        group_by=AuditLog.actor_id,
+        since=now - window,
+        threshold=threshold,
+    )
+    return [
+        Finding(
+            rule="directory_deactivation_burst",
+            severity="high",
+            subject=actor,
+            summary=f"{count} people turned off by the member directory in {window}",
+            count=count,
+        )
+        for actor, count in bursts
+    ]
+
+
 async def _evidence_pack_burst(
     session: AsyncSession, now: dt.datetime, window: dt.timedelta, threshold: int
 ) -> list[Finding]:
@@ -596,6 +623,13 @@ RULES: Final[tuple[Rule, ...]] = (
     Rule(FILER_MISMATCH, "critical", dt.timedelta(hours=24), 1, _filer_mismatch),
     Rule("posture_export_burst", "high", dt.timedelta(hours=1), 20, _posture_export_burst),
     Rule("evidence_pack_burst", "medium", dt.timedelta(hours=1), 20, _evidence_pack_burst),
+    Rule(
+        "directory_deactivation_burst",
+        "high",
+        dt.timedelta(hours=1),
+        20,
+        _directory_deactivation_burst,
+    ),
     Rule("auditor_bulk_read", "medium", dt.timedelta(hours=1), 20000, _auditor_bulk_read),
     Rule("auditor_outside_audit", "high", dt.timedelta(minutes=30), 5, _auditor_outside_audit),
     Rule(

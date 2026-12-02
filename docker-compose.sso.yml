@@ -22,7 +22,10 @@
 #
 # Optional, passed through when set and left to the application's default
 # otherwise: AIVS_OIDC_MEMBER_GROUP_CLAIM, AIVS_OIDC_MEMBER_JIT_PROVISIONING,
-# AIVS_SSO_SESSION_MAX_AGE_MINUTES.
+# AIVS_SSO_SESSION_MAX_AGE_MINUTES. And, for the directory to turn people off
+# over SCIM (runbook §9.12): AIVS_SCIM_TOKEN_SHA256, the SHA-256 of the bearer
+# token the directory presents (never the token), and _PREVIOUS during a
+# rotation.
 # =============================================================================
 services:
   app:
@@ -36,6 +39,8 @@ services:
       AIVS_OIDC_MEMBER_GROUP_CLAIM:
       AIVS_OIDC_MEMBER_JIT_PROVISIONING:
       AIVS_SSO_SESSION_MAX_AGE_MINUTES:
+      AIVS_SCIM_TOKEN_SHA256:
+      AIVS_SCIM_TOKEN_SHA256_PREVIOUS:
     volumes:
       - type: bind
         source: ${AIVS_OIDC_MEMBER_CLIENT_SECRET_PATH:?set AIVS_OIDC_MEMBER_CLIENT_SECRET_PATH to the ABSOLUTE path of the client secret file}

@@ -14,7 +14,8 @@ invariant, which nothing else here makes true:
 * it opens a staff session of its own, keyed only on what the caller
   presented -- a session token, an email with the organisation of the
   certificate that carried it, an identity the member issuer signed, a
-  certificate the caller may manage -- and on nothing the caller names;
+  certificate the caller may manage, the member directory's bearer token for
+  the people that issuer linked (SCIM, Q46) -- and on nothing the caller names;
 * it commits or rolls back before it returns, and returns values, never the
   session or a row still attached to it.
 
@@ -28,6 +29,7 @@ import datetime as dt
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,12 +44,19 @@ from aivs_server.auth.sessions import (
     revoke_sessions_for_certificate,
 )
 from aivs_server.config import Settings
+from aivs_server.db.clock import database_now
 from aivs_server.db.engine import get_sessionmaker
+from aivs_server.db.models import Operator
+from aivs_server.services import scim
 from aivs_server.services.sso import SignIn, resolve_member_sign_in
 
 __all__ = [
+    "DirectoryPerson",
     "authentication_session",
     "close_sessions_for_certificate",
+    "directory_people_page",
+    "directory_person_view",
+    "set_directory_person_active",
     "sign_in_federated",
     "sign_in_with_password",
     "sign_out",
@@ -155,3 +164,63 @@ async def close_sessions_for_certificate(fingerprint: str) -> int:
         closed = await revoke_sessions_for_certificate(session, fingerprint=fingerprint)
         await session.commit()
         return closed
+
+
+# ---------------------------------------------------------------------------
+# The member directory (SCIM, Q46). The caller has shown the directory's
+# token (``api.scim``); each function reaches only people the member issuer
+# linked, which is ``services.scim``'s rule.
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class DirectoryPerson:
+    """What the directory is told about a person: no row leaves the session."""
+
+    id: uuid.UUID
+    user_name: str
+    active: bool
+
+    @classmethod
+    def of(cls, person: Operator) -> DirectoryPerson:
+        return cls(id=person.id, user_name=person.email, active=person.is_active)
+
+
+async def directory_people_page(
+    issuer: str, *, user_name: str | None, offset: int, limit: int
+) -> tuple[int, list[DirectoryPerson]]:
+    async with authentication_session() as session:
+        total, people = await scim.directory_people(
+            session, issuer=issuer, user_name=user_name, offset=offset, limit=limit
+        )
+        return total, [DirectoryPerson.of(person) for person in people]
+
+
+async def directory_person_view(issuer: str, person_id: uuid.UUID) -> DirectoryPerson | None:
+    async with authentication_session() as session:
+        person = await scim.directory_person(
+            session, issuer=issuer, person_id=person_id, for_update=False
+        )
+        return DirectoryPerson.of(person) if person is not None else None
+
+
+async def set_directory_person_active(
+    issuer: str, person_id: uuid.UUID, *, wanted: bool | None
+) -> DirectoryPerson | None:
+    """Turn the person off or back on, as the directory asks, under their row lock.
+
+    ``None`` for a person the directory may not see; ``ScimRefusedError``,
+    with nothing written, for one it may not turn back on.
+    """
+    async with authentication_session() as session:
+        person = await scim.directory_person(
+            session, issuer=issuer, person_id=person_id, for_update=True
+        )
+        if person is None:
+            return None
+        if wanted is not None:
+            now = await database_now(session)
+            if wanted:
+                await scim.reactivate_person(session, person, now=now)
+            else:
+                await scim.deactivate_person(session, person, now=now)
+            await session.commit()
+        return DirectoryPerson.of(person)

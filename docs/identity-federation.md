@@ -1,8 +1,9 @@
 # Identity federation and passkeys
 
 **Status:** member sign-in **built** (Phase M; §11 says what was built and
-where it departs from the design below). Staff issuer, back-channel logout,
-SCIM, passkeys and break-glass alerting: design agreed, unbuilt.
+where it departs from the design below). SCIM is built for deprovisioning
+only (§5). Staff issuer, passkeys and break-glass alerting: design agreed,
+unbuilt. Back-channel logout: not built, by decision (Q46).
 **Decision owner:** Mike Silverman.
 
 How humans authenticate to the portal. Machine authentication is unaffected —
@@ -232,9 +233,16 @@ propagates to the tenant, which stops the next login — but the account already
 in AIVS remains, and so does any live session. Back-channel logout (below)
 covers the session; for the account, the natural fit given this is all
 directory-driven is **SCIM provisioning from the tenant into AIVS**, so a
-deactivation is pushed rather than inferred. Not v1, but the model to build
-toward, and the reason the operator record keeps a federated link rather than
-treating each login as standalone.
+deactivation is pushed rather than inferred. *Built, deprovision-only (Q46,
+SF-108; runbook §9.12):* the directory's provisioning service calls
+`/scim/v2/Users` on the public listener with a bearer token whose SHA-256 the
+instance holds. It may find a person the member issuer linked and turn them off
+(PATCH or PUT `active: false`, or DELETE), which ends their sessions at once;
+it may turn back on only someone it turned off. It creates nobody, since first
+sign-in already does, and changes nothing but `active`, since roles are AIVS's.
+Mike chose this over polling the directory hourly: the push takes effect at
+once and is vendor-neutral, at the cost of the first internet-facing route that
+writes without a person behind it (threat model R54).
 
 Staff accounts are created by hand. An administrator of the instance that holds
 every member's embargoed intelligence should be an account somebody decided to
@@ -444,7 +452,8 @@ browser cookie, not a certificate (§3). The organisation comes from a
 directory group's object id, not a slug claim (§5). Discovery and JWKS are
 fetched at each sign-in rather than cached: an IdP key rotation takes effect at
 once, at the cost of two extra requests to the IdP per sign-in. Not built:
-per-organisation JIT opt-out, SCIM, back-channel logout, the staff issuer,
+per-organisation JIT opt-out, SCIM beyond deprovisioning, back-channel logout
+(Q46: not built, by decision), the staff issuer,
 passkeys, and an end-to-end sign-in against a containerised IdP (the flow is
 exercised against an in-process fake IdP; the listener itself is exercised
 end to end).

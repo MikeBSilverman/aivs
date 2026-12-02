@@ -259,6 +259,7 @@ surface:
   browser ──TLS──► nginx :8444 (no client certificate, no allowlist)
                      ├─ /portal/sso/login|callback   10 r/min per address, burst 5
                      ├─ member portal paths           10 r/s per address, burst 20
+                     ├─ /scim/v2/Users[/<id>]         60 r/min per address, burst 30
                      └─ everything else               404 from nginx, never proxied
                                 │
                            aivs-server: SSO session, bound to IdP subject
@@ -277,6 +278,11 @@ surface:
   statically; `tests/e2e/test_listeners.py` against the running proxy). The
   application refuses an SSO session on the API and TAXII anyway, and refuses
   every staff route to it; those are the second line, not the first.
+- **The member directory's SCIM calls arrive here too** (Q46; runbook
+  §9.12), because Entra ID's and Okta's provisioning services cannot present a
+  client certificate. Only the user resource is proxied, and it answers `401`
+  to everything unless `AIVS_SCIM_TOKEN_SHA256` is set; the bearer token is its only
+  credential, and it can only turn federated people off (threat model R54).
 - **Rate limits key on the source address**, because there is no certificate
   to key on. Sign-in is the tight one: credential spraying aims there, and
   per-person lockout belongs to the IdP, since no password is typed here.

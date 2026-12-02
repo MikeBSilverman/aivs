@@ -115,6 +115,10 @@ class AuditAction:
     ANONYMITY_REVEALED = "anonymity.reveal"
     ORG_CREATED = "org.created"
     OPERATOR_CREATED = "operator.created"
+    #: The member directory turned a federated person off, or back on, over
+    #: SCIM (Q46).
+    OPERATOR_DIRECTORY_DEACTIVATED = "operator.directory_deactivated"
+    OPERATOR_DIRECTORY_REACTIVATED = "operator.directory_reactivated"
     #: Written by the bootstrap command beside the rows its services write, so
     #: an operator minted from the host is never mistaken for system activity.
     OPERATOR_BOOTSTRAPPED = "operator.bootstrapped"

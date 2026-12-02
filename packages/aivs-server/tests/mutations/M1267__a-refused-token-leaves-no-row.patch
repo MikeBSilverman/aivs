@@ -1,0 +1,16 @@
+Mutation M1267: a refused SCIM token is not audited
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_nothing_but_the_directorys_token_opens_it
+
+diff --git a/packages/aivs-server/src/aivs_server/api/scim.py b/packages/aivs-server/src/aivs_server/api/scim.py
+--- a/packages/aivs-server/src/aivs_server/api/scim.py
++++ b/packages/aivs-server/src/aivs_server/api/scim.py
+@@ -103,7 +103,6 @@ async def _directory(request: Request, settings: SettingsDep) -> str:
+     digests = (settings.scim_token_sha256, settings.scim_token_sha256_previous)
+     shown = scheme.lower() == "bearer" and token_matches(token.strip(), digests)
+     if issuer is None or not shown:
+-        await _record_refused(request, settings)
+         raise ScimError(status.HTTP_401_UNAUTHORIZED, "A valid bearer token is required")
+     return issuer
+ 

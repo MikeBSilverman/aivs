@@ -1,0 +1,17 @@
+Mutation M1262: a caller presenting the configured digest is let in
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_nothing_but_the_directorys_token_opens_it
+
+diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
+--- a/packages/aivs-server/src/aivs_server/services/scim.py
++++ b/packages/aivs-server/src/aivs_server/services/scim.py
+@@ -61,7 +61,7 @@ def token_matches(presented: str, digests: Iterable[str | None]) -> bool:
+     Every configured digest is compared, in constant time, whether or not an
+     earlier one matched, so the time taken does not say which one did.
+     """
+-    presented_digest = hashlib.sha256(presented.encode("utf-8")).hexdigest()
++    presented_digest = presented
+     matched = False
+     for digest in digests:
+         if digest is not None:

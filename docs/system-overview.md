@@ -223,7 +223,7 @@ Rule: adopt each standard's vocabulary verbatim, add only where nothing exists, 
 | **OSV / GHSA** | Vulnerable symbols for exploitability; OSV JSON export | OSV import and export built; GHSA planned |
 | **Sigma / YARA / Snort / Suricata (+ KQL, SPL)** | Indicator pattern types; CSV IoC pack | Built; Sigma conversion per SIEM dialect blocked (every pySigma release depends on a package with an open, unfixed advisory) |
 | **OIDC** | Member sign-in through the ISAC's IdP, with second factor | Built (member tenant, Phase M); staff tenant and passkeys designed |
-| **SCIM 2.0** | User and group provisioning and deprovisioning from the ISAC's directory | Planned (L) |
+| **SCIM 2.0** | Deprovisioning from the ISAC's member directory: Entra ID or Okta turns a person off | Built, deprovision-only by decision (Q46); creation stays with first sign-in |
 | **OCSF, CEF, RFC 5424 syslog over TLS** | Platform detection alerts and log forwarding to the ISAC's SIEM or MSP | Built |
 | **OpenTelemetry / Prometheus** | `/metrics` | Built |
 | **CycloneDX 1.6** | Reproducible SBOM; image scan for the OS layer | Built; cryptographic bill of materials (CBOM) planned |
@@ -350,7 +350,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 | Phase | One line |
 |---|---|
 | **K** | Approved-MSSP programme: ISAC-admitted, two-party delegation, one provider certificate per member it acts for, capped at AMBER, never STRICT or RED, no bulk export. |
-| **L** | Directory integration, the rest of it: mapping a firm to its directory group is built (SF-65), and so is reading members' mail domains from Salesforce, proposed hourly and approved by membership staff (Q44, SF-105); SCIM from the ISAC's AD or Entra ID; directory groups as a membership source for circles (never the admission authority); roles derived by an ISAC-owned mapping, with `system_admin` never granted by a claim alone. |
+| **L** | Directory integration, the rest of it: mapping a firm to its directory group is built (SF-65), and so is reading members' mail domains from Salesforce, proposed hourly and approved by membership staff (Q44, SF-105), and so is deprovisioning over SCIM from the member directory (Q46, SF-108). Left, each until a pilot ISAC asks (Q46): directory groups as a membership source for circles (never the admission authority); the staff issuer, with roles derived by an ISAC-owned mapping and `system_admin` never granted by a claim alone. Back-channel logout is not built, by decision. |
 
 **Tier 2: designed, built when a member asks**
 - Real-time co-editing (Yjs, per-message authorisation, encrypted update log).

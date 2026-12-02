@@ -1,0 +1,20 @@
+Mutation M1269: a POST from the directory is accepted rather than refused
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_directory_creates_nobody
+
+diff --git a/packages/aivs-server/src/aivs_server/api/scim.py b/packages/aivs-server/src/aivs_server/api/scim.py
+--- a/packages/aivs-server/src/aivs_server/api/scim.py
++++ b/packages/aivs-server/src/aivs_server/api/scim.py
+@@ -208,10 +208,7 @@ async def get_user(issuer: DirectoryDep, session: SessionDep, person_id: str) ->
+ @router.post("/Users")
+ async def create_user(_issuer: DirectoryDep) -> JSONResponse:
+     """Refused: a first sign-in creates people (identity-federation.md §5)."""
+-    raise ScimError(
+-        status.HTTP_403_FORBIDDEN,
+-        "AIVS does not create people over SCIM; they are created at first sign-in",
+-    )
++    return _scim({}, status.HTTP_201_CREATED)
+ 
+ 
+ @router.patch("/Users/{person_id}")

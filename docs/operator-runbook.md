@@ -1014,6 +1014,7 @@ Each finding is raised **once per rule window** and goes three ways:
 | `distribution_paused` | Distribution paused instance-wide | Confirm someone on the incident bridge did it. |
 | `operator_bootstrapped` | The bootstrap command created an operator | Confirm who ran it on the host and why. An unexplained one is a host compromise (§7.5). |
 | `org_offboarded` | Any offboarding | Irreversible: confirm it was the agreed end of membership, not a mistyped quarantine. A stolen membership session offboarding a member is §7.5. |
+| `directory_deactivation_burst` | The member directory turns 20 or more people off over SCIM in 1 h (§9.12) | A reorganisation at one member explains it; a spread across firms does not. Ask the directory's owners; if nobody made the change, rotate the SCIM token at once (§9.12) and reactivate from the directory. |
 | `org_quarantined` | Any quarantine, including self-quarantine | Confirm the member knows, and start reconnection planning. |
 | `mail_domain_change_proposed` | The Salesforce sync proposed adding or removing a member's mail domain (Q44) | Approve or reject it on the Organisations page (`/portal/admin/orgs`). Approve only a domain the member's own records support: it decides where that domain's mail is filed and which SSO identities link to the firm. |
 | `mail_domain_conflict` | Salesforce lists one mail domain for two members | Nobody can approve it here. Find which firm the domain is really (a parent company is the usual cause), correct the Account in Salesforce, and the next sync clears it. |
@@ -1496,6 +1497,45 @@ whatever was waiting for it. To stop the sync, remove the overlay and restart;
 nothing already recorded changes. The job is `salesforce_domains` in the
 health registry, so a failing sign-in shows on `/readyz` and as
 `component_degraded`.
+
+### 9.12 Deprovisioning from the member directory (SCIM)
+
+With member SSO on (§9.10), removing someone from the member directory stops
+their next sign-in but leaves their AIVS account active, and a live session
+runs to its maximum age. SCIM lets the directory turn them off at once (Q46).
+AIVS accepts only that: it never creates a person over SCIM (first sign-in
+does), never changes anything but `active`, and turns back on only someone the
+directory itself turned off.
+
+1. Make a token: `openssl rand -base64 48`. Keep it for the directory only.
+   Its digest goes to AIVS: `printf %s "$TOKEN" | sha256sum`. Set
+   `AIVS_SCIM_TOKEN_SHA256` to that hex in `deploy/.env`. The token itself
+   is never on the instance.
+2. Restart with the SSO overlay (§9.10). `/scim/v2/Users` then answers on the
+   public listener; without the setting it refuses every token (401).
+3. In the directory, create the provisioning connection:
+   - **Entra ID:** an enterprise application with provisioning "Automatic",
+     tenant URL `https://<public listener>/scim/v2`, secret token = the token.
+     Under the user mapping's target object actions, turn **Create** and
+     **Update** off and keep **Delete**; map `userPrincipalName` (or `mail`)
+     to `userName`, matching the address people sign in with; map no groups.
+   - **Okta:** a SCIM 2.0 app with the base URL above, HTTP header auth with
+     the token, unique identifier `userName` = email, and only
+     "Deactivate Users" enabled.
+4. Test the connection from the directory: it looks up a person who does not
+   exist and expects an empty list. Then deactivate a test person and check
+   the `operator.directory_deactivated` audit row.
+
+**Rotating the token:** make a new one; set `AIVS_SCIM_TOKEN_SHA256_PREVIOUS`
+to the current digest and `AIVS_SCIM_TOKEN_SHA256` to the new one; restart;
+change the token in the directory; then unset the previous digest and restart.
+Do it at once if the token may have leaked (`directory_deactivation_burst`,
+§9.1): whoever holds it can turn off any SSO person (threat model R54).
+
+**A person turned off by mistake:** turn them back on in the directory, which
+AIVS accepts because the directory turned them off. A person AIVS deactivated
+for any other reason (offboarding, for one) stays off whatever the directory
+sends, and the directory reports a 403 for them.
 
 ## 10. Things that will bite you
 

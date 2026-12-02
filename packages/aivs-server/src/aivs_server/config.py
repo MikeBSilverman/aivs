@@ -319,6 +319,13 @@ class Settings(BaseSettings):
     sso_session_max_age_minutes: int = Field(default=480, ge=15, le=1440)
     #: Long-lived per-browser cookie an SSO session is bound to, beside its own.
     sso_device_cookie_name: str = "aivs_device"
+    #: SHA-256, in hex, of the bearer token the member directory presents to
+    #: the deprovision-only SCIM endpoint (Q46; ``api.scim``). Unset, no
+    #: token opens it (401, as for a wrong one). Only the digest is configured, so neither the
+    #: environment nor this process holds a token that would work. The
+    #: previous digest is accepted too while a rotation is under way.
+    scim_token_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    scim_token_sha256_previous: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
     # -- Secrets at rest ----------------------------------------------------
     #: Key-encryption key for the two reversible secrets (operator TOTP seeds,
@@ -750,6 +757,12 @@ class Settings(BaseSettings):
         empty host must read as "no mailbox"."""
         return None if value == "" else value
 
+    @field_validator("scim_token_sha256", "scim_token_sha256_previous", mode="before")
+    @classmethod
+    def _unset_scim_is_empty(cls, value: Any) -> Any:
+        """The relay's rule: optional, and empty must read as "no endpoint"."""
+        return None if value == "" else value
+
     @field_validator(
         "salesforce_instance_url",
         "salesforce_client_id",
@@ -1053,6 +1066,11 @@ class Settings(BaseSettings):
                 "not the environment)"
             )
         if self.oidc_member_issuer is None:
+            if self.scim_token_sha256 is not None:
+                # SCIM acts only on people the member issuer linked; with no
+                # issuer it would act on nobody, which is a configuration
+                # nobody finished.
+                violations.append("scim_token_sha256 (needs oidc_member_issuer)")
             return violations
         if not self.oidc_member_issuer.startswith("https://"):
             violations.append("oidc_member_issuer (must be https)")

@@ -275,8 +275,8 @@ SSO_SIGN_IN_ROUTES: Mapping[tuple[str, str], Outcome] = {
 }
 
 
-def expected(principal: Principal, route: RouteCase) -> Outcome:
-    """The answer ``principal`` must get from ``route``."""
+def _outside_the_table(principal: Principal, route: RouteCase) -> Outcome | None:
+    """The classes whose answer is the same rule for every caller, not a table row."""
     if route.route_class is RouteClass.SIGN_IN:
         if principal is P.SSO_MEMBER and route.key == ("/portal/logout", "POST"):
             # Signed out onto a page that links back to the IdP: a redirect to
@@ -287,6 +287,18 @@ def expected(principal: Principal, route: RouteCase) -> Outcome:
         return A
     if route.route_class is RouteClass.SSO_SIGN_IN:
         return SSO_SIGN_IN_ROUTES[route.key] if principal is P.SSO_MEMBER else N
+    if route.route_class is RouteClass.DIRECTORY_SCIM:
+        # Only the directory's bearer token opens it, and no principal here
+        # holds one; configured (the SSO instance) or not, the answer is 401.
+        return U
+    return None
+
+
+def expected(principal: Principal, route: RouteCase) -> Outcome:
+    """The answer ``principal`` must get from ``route``."""
+    fixed = _outside_the_table(principal, route)
+    if fixed is not None:
+        return fixed
     derived = _DERIVED_ROWS.get(principal)
     if derived is not None:
         return derived(route)
@@ -376,7 +388,12 @@ def test_each_surface_keeps_its_floor(app):
 
 def test_every_cell_is_declared():
     for route_class in RouteClass:
-        if route_class in (RouteClass.SIGN_IN, RouteClass.HEALTH, RouteClass.SSO_SIGN_IN):
+        if route_class in (
+            RouteClass.SIGN_IN,
+            RouteClass.HEALTH,
+            RouteClass.SSO_SIGN_IN,
+            RouteClass.DIRECTORY_SCIM,
+        ):
             continue
         assert set(EXPECTED[route_class]) == set(_PAST_THE_DOOR), route_class
 

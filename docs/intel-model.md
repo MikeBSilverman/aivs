@@ -486,7 +486,7 @@ body later defines (NVD in particular, §4.1).
 | **USA PATRIOT Act §314(b); 31 CFR 1020.320(e)** | Precondition for an entity circle; SAR lint (Tier 2, with counsel). | — | — |
 | **OpenTelemetry; Prometheus exposition** | `/metrics`. | Prometheus text format. | — |
 | **OCSF, CEF, RFC 5424 syslog** | Platform detection alerts and log forwarding to the ISAC's SIEM. | OCSF Detection Finding class; CEF. Syslog over TLS is the deployment's forwarder, not the app (NFR-S13). | — |
-| **OIDC + SCIM 2.0** | Sign-in (OIDC, built in M) and provisioning (SCIM, planned, L) from the ISAC's directory. | Standard claims; SCIM Users and Groups. | Group → circle and issuer → role mappings. |
+| **OIDC + SCIM 2.0** | Sign-in (OIDC, built in M) and deprovisioning (SCIM, built for turning people off only; Q46) from the ISAC's directory. | Standard claims; SCIM Users and Groups. | Group → circle and issuer → role mappings. |
 | **Relationship tuples (Zanzibar shape)** | `document_grants` as (document, permission, organisation or operator), built in I. | The tuple shape. | `expires_at`. |
 
 The last three rows describe operational interfaces rather than

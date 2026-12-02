@@ -1,0 +1,17 @@
+Mutation M1271: a burst of directory turn-offs raises nothing
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_many_turned_off_at_once_raises_an_alert_from_the_real_rows
+
+diff --git a/packages/aivs-server/src/aivs_server/services/detections.py b/packages/aivs-server/src/aivs_server/services/detections.py
+--- a/packages/aivs-server/src/aivs_server/services/detections.py
++++ b/packages/aivs-server/src/aivs_server/services/detections.py
+@@ -246,7 +246,7 @@ async def _directory_deactivation_burst(
+     """
+     bursts = await _audit_bursts(
+         session,
+-        action=AuditAction.OPERATOR_DIRECTORY_DEACTIVATED,
++        action=AuditAction.OPERATOR_DIRECTORY_REACTIVATED,
+         group_by=AuditLog.actor_id,
+         since=now - window,
+         threshold=threshold,

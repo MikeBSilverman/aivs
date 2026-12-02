@@ -1,0 +1,18 @@
+Mutation M1264: the directory turns back on a person AIVS deactivated
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_directory_turns_back_on_only_whom_it_turned_off
+
+diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
+--- a/packages/aivs-server/src/aivs_server/services/scim.py
++++ b/packages/aivs-server/src/aivs_server/services/scim.py
+@@ -173,9 +173,6 @@ async def reactivate_person(session: AsyncSession, person: Operator, *, now: dt.
+     del now
+     if person.is_active:
+         return
+-    if person.directory_deactivated_at is None:
+-        reason = "this person was deactivated in AIVS, not by the directory"
+-        raise ScimRefusedError(reason)
+     person.is_active = True
+     person.directory_deactivated_at = None
+     await _audit(session, AuditAction.OPERATOR_DIRECTORY_REACTIVATED, person, {})

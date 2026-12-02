@@ -31,6 +31,9 @@ ISSUER = "https://idp.member-tenant.test"
 CLIENT_ID = "aivs-member-portal"
 CLIENT_SECRET = "test-oidc-client-secret-not-a-real-secret"
 REDIRECT_URI = "https://members.aivs.test/portal/sso/callback"
+#: The member directory's SCIM bearer token, and the digest the instance holds.
+SCIM_TOKEN = "test-scim-token-not-a-real-secret-0123456789"
+SCIM_TOKEN_SHA256 = hashlib.sha256(SCIM_TOKEN.encode()).hexdigest()
 
 
 def sso_settings(settings: Settings) -> Settings:
@@ -41,6 +44,7 @@ def sso_settings(settings: Settings) -> Settings:
             "oidc_member_client_id": CLIENT_ID,
             "oidc_member_client_secret": SecretStr(CLIENT_SECRET),
             "oidc_member_redirect_uri": REDIRECT_URI,
+            "scim_token_sha256": SCIM_TOKEN_SHA256,
         }
     )
 

@@ -1,0 +1,16 @@
+Mutation M1263: SCIM reaches every operator, not only those the member issuer linked
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_the_directory_sees_nobody_the_member_issuer_did_not_link
+
+diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
+--- a/packages/aivs-server/src/aivs_server/services/scim.py
++++ b/packages/aivs-server/src/aivs_server/services/scim.py
+@@ -109,7 +109,6 @@ def _people_of(issuer: str) -> Select[tuple[Operator]]:
+         select(Operator)
+         .join(Organization, Organization.id == Operator.org_id)
+         .where(
+-            Operator.federated_issuer == issuer,
+             Organization.status != OrgStatus.OFFBOARDED,
+         )
+     )

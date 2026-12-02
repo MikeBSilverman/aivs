@@ -6,12 +6,12 @@ Expect red: packages/aivs-server/tests/unit/test_offboarding.py::test_its_people
 diff --git a/packages/aivs-server/src/aivs_server/services/offboarding.py b/packages/aivs-server/src/aivs_server/services/offboarding.py
 --- a/packages/aivs-server/src/aivs_server/services/offboarding.py
 +++ b/packages/aivs-server/src/aivs_server/services/offboarding.py
-@@ -91,8 +91,6 @@
+@@ -92,8 +92,6 @@ async def _pseudonymise_operators(session: AsyncSession, org_id: uuid.UUID) -> i
          # The IdP subject names the person at the ISAC's identity provider as
          # surely as the email did; left in place it re-identified every
          # pseudonymised row to anyone who can query the IdP (T17).
 -        operator.federated_issuer = None
 -        operator.federated_subject = None
+         # Nobody may turn an offboarded person back on, the directory included.
+         operator.directory_deactivated_at = None
          operator.is_active = False
-         count += 1
-     return count

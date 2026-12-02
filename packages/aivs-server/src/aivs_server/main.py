@@ -47,6 +47,7 @@ from aivs_server.api import (
     meta,
     notification_settings,
     proposals,
+    scim,
     search,
     sector_events,
     submissions,
@@ -448,6 +449,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(portal_routes.router)
     app.include_router(portal_admin_routes.router)
     app.include_router(portal_sso_routes.router)
+    app.include_router(scim.router)
+    # SCIM clients read RFC 7644's error shape, not TAXII's.
+    app.add_exception_handler(scim.ScimError, scim.scim_error_handler)
     app.include_router(portal_vulnerability_routes.router)
     app.include_router(portal_reading_routes.router)
     app.include_router(portal_document_routes.router)

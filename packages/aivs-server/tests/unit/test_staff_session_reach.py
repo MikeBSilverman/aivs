@@ -39,7 +39,8 @@ ALLOWED: Final[dict[str, str]] = {
     "rekey_attribution.py": "a command-line tool",
     "auth/staff_auth.py": (
         "authentication, keyed only on what the request presented: a token, an email with"
-        " its certificate's organisation, a signed identity, a certificate the caller manages"
+        " its certificate's organisation, a signed identity, a certificate the caller manages,"
+        " the member directory's token for the people its issuer linked"
     ),
     "auth/deps.py": (
         "binds each request to the login its caller is entitled to (policy.uses_staff_database)"

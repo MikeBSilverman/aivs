@@ -1,0 +1,17 @@
+Mutation M1268: SCIM acts with no member issuer configured
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_unconfigured_no_token_opens_it[oidc_member_issuer]
+
+diff --git a/packages/aivs-server/src/aivs_server/api/scim.py b/packages/aivs-server/src/aivs_server/api/scim.py
+--- a/packages/aivs-server/src/aivs_server/api/scim.py
++++ b/packages/aivs-server/src/aivs_server/api/scim.py
+@@ -102,7 +102,7 @@ async def _directory(request: Request, settings: SettingsDep) -> str:
+     scheme, _, token = request.headers.get("authorization", "").partition(" ")
+     digests = (settings.scim_token_sha256, settings.scim_token_sha256_previous)
+     shown = scheme.lower() == "bearer" and token_matches(token.strip(), digests)
+-    if issuer is None or not shown:
++    if not shown:
+         await _record_refused(request, settings)
+         raise ScimError(status.HTTP_401_UNAUTHORIZED, "A valid bearer token is required")
+     return issuer

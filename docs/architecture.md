@@ -192,7 +192,7 @@ gets the refusal a nonexistent one does.
 
 ## 4. Request lifecycle
 
-Four ways in exist (`AuthMethod`: `mtls`, `portal_session`, `sso_session`, `email`), and they share an authorization path. The two below carry almost all traffic; member SSO is in [`identity-federation.md`](identity-federation.md), and email intake is a background job that builds a context for the sender (§11).
+Four ways in exist (`AuthMethod`: `mtls`, `portal_session`, `sso_session`, `email`), and they share an authorization path. A fifth caller shares none of it: the member directory, which presents a bearer token to `/scim/v2/Users` on the public listener and can only turn federated people off (`api.scim`; identity-federation.md §5). The two below carry almost all traffic; member SSO is in [`identity-federation.md`](identity-federation.md), and email intake is a background job that builds a context for the sender (§11).
 
 ### 4.1 Machine-to-machine (TAXII and native API)
 

@@ -1,0 +1,17 @@
+Mutation M1265: turning a person off leaves their live sessions open
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_scim.py::test_turning_off_ends_the_live_session_at_once_and_is_audited
+
+diff --git a/packages/aivs-server/src/aivs_server/services/scim.py b/packages/aivs-server/src/aivs_server/services/scim.py
+--- a/packages/aivs-server/src/aivs_server/services/scim.py
++++ b/packages/aivs-server/src/aivs_server/services/scim.py
+@@ -156,7 +156,7 @@ async def deactivate_person(session: AsyncSession, person: Operator, *, now: dt.
+     person.directory_deactivated_at = now
+     ended = await session.scalars(
+         update(PortalSession)
+-        .where(PortalSession.operator_id == person.id, PortalSession.revoked_at.is_(None))
++        .where(PortalSession.operator_id == person.id, PortalSession.revoked_at.is_(None), False)
+         .values(revoked_at=now)
+         .returning(PortalSession.id)
+     )

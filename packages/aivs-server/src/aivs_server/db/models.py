@@ -376,6 +376,13 @@ class Operator(TimestampMixin, Base):
     #: (identity-federation.md §4). Both or neither.
     federated_issuer: Mapped[str | None] = mapped_column(String(500), nullable=True)
     federated_subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: When the member directory turned this person off over SCIM (Q46). Only
+    #: the directory may turn back on what the directory turned off; a person
+    #: AIVS deactivated for its own reasons stays off whatever the directory
+    #: says. Null while active, and for every other kind of deactivation.
+    directory_deactivated_at: Mapped[dt.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     #: The depth this person's vulnerability pages open at when the link names
     #: none. The one stored reading preference: it picks a rendering of what
     #: the operator may already see and confers nothing, which the
@@ -406,6 +413,12 @@ class Operator(TimestampMixin, Base):
             "NOT ('auditor' = ANY (roles)) "
             "OR (cardinality(roles) = 1 AND role_expires_at IS NOT NULL)",
             name="auditor_alone_and_expiring",
+        ),
+        # Only a federated person can have been turned off by the directory,
+        # and a person it turned off is off.
+        CheckConstraint(
+            "directory_deactivated_at IS NULL OR (NOT is_active AND federated_issuer IS NOT NULL)",
+            name="directory_deactivation_is_off",
         ),
     )
 

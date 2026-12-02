@@ -7,16 +7,16 @@ Expect red: packages/aivs-server/tests/unit/test_portal.py::test_an_analyst_can_
 diff --git a/packages/aivs-server/src/aivs_server/auth/staff_auth.py b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
 --- a/packages/aivs-server/src/aivs_server/auth/staff_auth.py
 +++ b/packages/aivs-server/src/aivs_server/auth/staff_auth.py
-@@ -42,7 +42,7 @@
-     revoke_sessions_for_certificate,
+@@ -45,7 +45,7 @@ from aivs_server.auth.sessions import (
  )
  from aivs_server.config import Settings
+ from aivs_server.db.clock import database_now
 -from aivs_server.db.engine import get_sessionmaker
 +from aivs_server.db.engine import get_member_sessionmaker, get_sessionmaker
+ from aivs_server.db.models import Operator
+ from aivs_server.services import scim
  from aivs_server.services.sso import SignIn, resolve_member_sign_in
- 
- __all__ = [
-@@ -61,7 +61,7 @@
+@@ -70,7 +70,7 @@ async def authentication_session() -> AsyncIterator[AsyncSession]:
      For ``auth.deps`` and the portal's session resolution, which read the
      certificate or token presented and commit their own bookkeeping.
      """

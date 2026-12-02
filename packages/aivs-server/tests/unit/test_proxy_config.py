@@ -102,6 +102,8 @@ _PUBLIC_PATHS = [
     "/portal/static/theme.css",
     "/portal/sso/login",
     "/portal/sso/callback",
+    "/scim/v2/Users",
+    "/scim/v2/Users/0b0b8d3e-6c8e-4a43-9d36-2f1c1e8c9a11",
 ]
 
 #: Everything that must stay on the certificate-bound listener.
@@ -122,6 +124,9 @@ _NOT_PUBLIC_PATHS = [
     "/portal/static/",
     "/portal/search/anything",
     "/portal/searches",
+    "/scim/v2/Groups",
+    "/scim/v2/ServiceProviderConfig",
+    "/scim/v2/Users/0b0b8d3e-6c8e-4a43-9d36-2f1c1e8c9a11/anything",
 ]
 
 
@@ -193,6 +198,8 @@ def test_the_public_listener_asks_for_no_certificate_and_limits_sign_in(repo_roo
     sign_in = _proxied_locations(block)[r"^/portal/sso/(login|callback)$"]
     assert "limit_req   zone=aivs_public_sign_in" in sign_in
     assert "limit_req   zone=aivs_public_pages" in block
+    scim = _proxied_locations(block)[r"^/scim/v2/Users(/[0-9a-f-]{36})?$"]
+    assert "limit_req   zone=aivs_public_scim" in scim
 
 
 def _directive_value(conf: str, pattern: str) -> int:

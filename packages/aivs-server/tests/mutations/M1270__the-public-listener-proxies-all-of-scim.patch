@@ -1,0 +1,17 @@
+Mutation M1270: the public listener proxies every SCIM path, not only Users
+Re-applies: no earlier commit; Q46's SCIM endpoint is new in this commit
+
+Expect red: packages/aivs-server/tests/unit/test_proxy_config.py::test_the_public_listener_proxies_nothing_else
+
+diff --git a/deploy/nginx/nginx.conf b/deploy/nginx/nginx.conf
+--- a/deploy/nginx/nginx.conf
++++ b/deploy/nginx/nginx.conf
+@@ -533,7 +533,7 @@ http {
+         # The member directory turning people off (SCIM, Q46): the user
+         # resource only, never Groups, Schemas or the discovery documents.
+         # Quoted, for the braces.
+-        location ~ "^/scim/v2/Users(/[0-9a-f-]{36})?$" {
++        location ~ "^/scim/v2/" {
+             limit_req   zone=aivs_public_scim burst=30 nodelay;
+             include     /etc/nginx/snippets/aivs-identity-headers.conf;
+             proxy_pass  http://aivs_app;

@@ -168,6 +168,8 @@ _PROJECTIONS: Final[Mapping[str, Projection]] = MappingProxyType(
         AuditAction.ANONYMITY_REVEALED: _WHOLE,
         AuditAction.ORG_CREATED: _WHOLE,
         AuditAction.OPERATOR_CREATED: _WHOLE,
+        AuditAction.OPERATOR_DIRECTORY_DEACTIVATED: _WHOLE,
+        AuditAction.OPERATOR_DIRECTORY_REACTIVATED: _WHOLE,
         AuditAction.OPERATOR_BOOTSTRAPPED: _WHOLE,
         AuditAction.ORG_STATUS_CHANGED: _WHOLE,
         # Whole except the findings that name a filer (``_instance_details``).

@@ -6,11 +6,11 @@ Expect red: packages/aivs-server/tests/unit/test_digest.py::test_offboarding_del
 diff --git a/packages/aivs-server/src/aivs_server/services/offboarding.py b/packages/aivs-server/src/aivs_server/services/offboarding.py
 --- a/packages/aivs-server/src/aivs_server/services/offboarding.py
 +++ b/packages/aivs-server/src/aivs_server/services/offboarding.py
-@@ -164,7 +164,6 @@ async def offboard_org(
+@@ -169,7 +169,6 @@ async def offboard_org(
  
      organisation.status = OrgStatus.OFFBOARDED
      organisation.contact_email = None
 -    organisation.digest_email = None
-     # The Account no longer speaks for anyone here, and what it proposed is moot.
+     # The Account no longer speaks for anyone here.
      organisation.salesforce_account_id = None
      await session.flush()

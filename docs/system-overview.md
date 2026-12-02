@@ -372,7 +372,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 - A KMS phase before the first production member.
 - An external penetration test before the first production member.
 - An "instance compromised" tabletop exercise.
-- The member TPRM (third-party risk) package, assembled as phases land.
+- The member TPRM (third-party risk) package: drafted in `tprm-package.md`, with its open items (pen test, KMS, unproved targets) stated; kept current as phases land.
 
 **Phase 0, the pilot, is still Mike's to decide.** Open choices are which ISAC (possibly one Mike creates), ten members across tiers, one vendor, and a counsel gate. Three designed experiments test the levers on contribution: cost, pull and feedback speed. At pilot size, k = 5 suppression leaves counts mostly dormant until about 20 members.
 

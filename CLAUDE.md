@@ -65,6 +65,7 @@ contains the rules that matter.
 | Why *this line* is the way it is | a comment, at that line |
 | Why *this change* was made | the commit message |
 | A decision still being made | a design note in `docs/`, marked as such |
+| What a member firm's third-party risk review asks, answered with pointers | `docs/tprm-package.md` |
 | A live defect not yet fixed | `docs/open-findings.md`, which is never committed (section 10) |
 
 The map is only worth having if each row stays true. A change that makes any

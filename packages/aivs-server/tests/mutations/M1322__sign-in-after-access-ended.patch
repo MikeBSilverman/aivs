@@ -1,0 +1,17 @@
+Mutation M1322: an operator whose access has ended signs in with correct credentials
+Re-applies: authenticate_operator without the role_expires_at refusal (the guard's absence; M339 is the same guard on session resolution)
+
+Expect red: packages/aivs-server/tests/unit/test_sessions.py::test_a_person_whose_access_has_ended_cannot_sign_in
+
+diff --git a/packages/aivs-server/src/aivs_server/auth/sessions.py b/packages/aivs-server/src/aivs_server/auth/sessions.py
+--- a/packages/aivs-server/src/aivs_server/auth/sessions.py
++++ b/packages/aivs-server/src/aivs_server/auth/sessions.py
+@@ -141,8 +141,6 @@ def _refuse_unusable_operator(
+         raise SessionRejectedError("unknown_operator")
+     if not operator.is_active:
+         raise SessionRejectedError("operator_inactive")
+-    if _access_ended(operator, now):
+-        raise SessionRejectedError("operator_access_ended")
+     if operator.locked_until is not None and operator.locked_until > now:
+         raise SessionRejectedError("operator_locked")
+     if operator.org_id != org_id:

@@ -1,0 +1,17 @@
+Mutation M1321: a member's circle listing names every circle on the instance
+Re-applies: the listing without its member filter (the guard's absence; the rule moved into circles_listed_for in T25)
+
+Expect red: packages/aivs-server/tests/unit/test_admin_and_receipts.py::test_member_sees_only_circles_it_belongs_to
+
+diff --git a/packages/aivs-server/src/aivs_server/services/circles.py b/packages/aivs-server/src/aivs_server/services/circles.py
+--- a/packages/aivs-server/src/aivs_server/services/circles.py
++++ b/packages/aivs-server/src/aivs_server/services/circles.py
+@@ -726,8 +726,6 @@ async def circles_listed_for(session: AsyncSession, ctx: AuthContext) -> list[Ci
+     sensitive.
+     """
+     query = select(Circle).order_by(Circle.slug)
+-    if not is_isac_staff(ctx):
+-        query = query.where(Circle.id.in_(ctx.circle_ids))
+     return list((await session.execute(query)).scalars().all())
+ 
+ 

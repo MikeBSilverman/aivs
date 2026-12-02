@@ -145,6 +145,28 @@ async def test_a_credential_from_another_orgs_path_is_refused(
     assert caught.value.reason == "operator_org_mismatch"
 
 
+async def test_a_person_whose_access_has_ended_cannot_sign_in(secret_box, session, operator_setup):
+    """An auditor's engagement ends at ``role_expires_at``; correct credentials after it
+    open nothing. Resolution refuses such a session too (M339), but that guards
+    a session already held, not the sign-in that would create one."""
+    org, operator, secret, _cert, _pem = operator_setup
+    now = dt.datetime.now(dt.UTC)
+    operator.role_expires_at = now - dt.timedelta(minutes=1)
+    await session.commit()
+
+    with pytest.raises(SessionRejectedError) as caught:
+        await authenticate_operator(
+            session,
+            secret_box=secret_box,
+            email=operator.email,
+            password=PASSWORD,
+            totp_code=current_code(secret),
+            org_id=org.id,
+            now=now,
+        )
+    assert caught.value.reason == "operator_access_ended"
+
+
 async def test_an_unknown_address_is_refused(secret_box, session, operator_setup):
     org, _operator, secret, _cert, _pem = operator_setup
     with pytest.raises(SessionRejectedError):

@@ -22,8 +22,9 @@ from fastapi import HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from itsdangerous import BadSignature, URLSafeTimedSerializer
+from sqlalchemy import select
 
-from aivs_schemas.enums import TLP
+from aivs_schemas.enums import TLP, CertStatus, OrgStatus
 from aivs_schemas.tlp import TLP_NAMES
 from aivs_server.audit.log import AuditAction, record_independently
 from aivs_server.auth.context import AuthContext, AuthMethod
@@ -39,6 +40,7 @@ from aivs_server.auth.policy import can_view_instance_status, is_auditor, is_isa
 from aivs_server.auth.sessions import SessionRejectedError
 from aivs_server.auth.staff_auth import authentication_session
 from aivs_server.config import Settings
+from aivs_server.db.models import ClientCertificate, Organization
 from aivs_server.services.member_staff_reads import own_display_name
 
 __all__ = [
@@ -46,6 +48,7 @@ __all__ = [
     "TEMPLATES",
     "any_session",
     "base_context",
+    "certificate_organisation",
     "current_session",
     "operator_name",
     "redirect_to_identity_provider",
@@ -301,3 +304,33 @@ def redirect_within_portal(path: str) -> RedirectResponse:
         msg = f"refusing to redirect outside the portal: {path!r}"
         raise ValueError(msg)
     return RedirectResponse(path, status_code=status.HTTP_303_SEE_OTHER)
+
+
+async def certificate_organisation(session: SessionDep, fingerprint: str) -> Organization | None:
+    """The active organisation whose active, unexpired certificate is on this connection.
+
+    Status is checked here, not only in resolve_session on the next request.
+    nginx has no CRL -- revocation is authoritative in this database -- so the
+    holder of a revoked certificate still completes the handshake. Without
+    these predicates they reached the full credential check, which made
+    login a working password/TOTP oracle for exactly the compromised-certificate
+    case revocation exists for, reset the operator's lockout counter on
+    success, and wrote a LOGIN_SUCCESS audit row for an access that policy
+    grants nothing. The registration's expiry is the third predicate for the
+    same reason: nginx tolerates a few minutes of clock skew past notAfter,
+    and every later request refuses the expired registration. Sign-in and
+    enrolment both start here.
+    """
+    organisation: Organization | None = (
+        await session.execute(
+            select(Organization)
+            .join(ClientCertificate, ClientCertificate.org_id == Organization.id)
+            .where(
+                ClientCertificate.fingerprint_sha256 == fingerprint,
+                ClientCertificate.status == CertStatus.ACTIVE,
+                ClientCertificate.not_after > dt.datetime.now(dt.UTC),
+                Organization.status == OrgStatus.ACTIVE,
+            )
+        )
+    ).scalar_one_or_none()
+    return organisation

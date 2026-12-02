@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from aivs_schemas.enums import TLP, CertStatus, OrgStatus, ReadingDepth, SubmissionState
+from aivs_schemas.enums import TLP, ReadingDepth, SubmissionState
 from aivs_schemas.models import SubmissionCreate
 from aivs_server.audit.log import AuditAction, account_reference, record_independently
 from aivs_server.auth.attribution_key import AttributionKey
@@ -61,7 +61,6 @@ from aivs_server.db.clock import database_now
 from aivs_server.db.models import (
     Acknowledgment,
     Circle,
-    ClientCertificate,
     Distribution,
     Organization,
     StixObject,
@@ -73,6 +72,7 @@ from aivs_server.portal.shared import (
     TEMPLATES,
     any_session,
     base_context,
+    certificate_organisation,
     current_session,
     operator_name,
     redirect_within_portal,
@@ -175,29 +175,7 @@ async def login(
         # the password and the transport two independent factors.
         return await _login_failure(request, settings, email, "no_client_certificate")
 
-    # Status is checked here, not only in resolve_session on the next request.
-    # nginx has no CRL -- revocation is authoritative in this database -- so the
-    # holder of a revoked certificate still completes the handshake. Without
-    # these two predicates they reached the full credential check, which made
-    # login a working password/TOTP oracle for exactly the compromised-certificate
-    # case revocation exists for, reset the operator's lockout counter on
-    # success, and wrote a LOGIN_SUCCESS audit row for an access that policy
-    # grants nothing. The registration's expiry is the third predicate for the
-    # same reason: nginx tolerates a few minutes of clock skew past notAfter,
-    # and every later request refuses the expired registration.
-    org = (
-        await session.execute(
-            select(Organization)
-            .join(ClientCertificate, ClientCertificate.org_id == Organization.id)
-            .where(
-                ClientCertificate.fingerprint_sha256 == fingerprint,
-                ClientCertificate.status == CertStatus.ACTIVE,
-                ClientCertificate.not_after > dt.datetime.now(dt.UTC),
-                Organization.status == OrgStatus.ACTIVE,
-            )
-        )
-    ).scalar_one_or_none()
-
+    org = await certificate_organisation(session, fingerprint)
     if org is None:
         return await _login_failure(request, settings, email, "no_client_certificate")
 

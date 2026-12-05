@@ -606,6 +606,15 @@ read the app's clock again. `test_one_clock` now refuses any
 reason; add to the list only what decides no visibility. Residual: a step back
 of the database host's own clock.
 
+A `now or <clock>` fallback inside a callee hides the clock from
+`test_one_clock`, which audits arguments; `now` is required, and the edge
+passes it. The exception is a function that reads the database's clock under
+its own lock: its `now=None` is for tests only, and `test_one_clock` refuses
+any production `now=` to it. That check once matched only a literal
+`now=dt.datetime.now(...)`, so `stamp = dt.datetime.now(dt.UTC)` then
+`now=stamp` would have stamped revocations on a replica's clock with the suite
+green (M1323).
+
 **A flag derived from a stamp is decided with the stamp, not re-read from a
 clock.** "Embargoed" was `date_added > now` after `date_added` had been set a
 millisecond past `now` by construction, so every immediate distribution was

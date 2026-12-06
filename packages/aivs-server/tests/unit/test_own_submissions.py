@@ -31,6 +31,7 @@ def _finding() -> dict:
 
 
 @pytest.mark.requirement("SF-88")
+@pytest.mark.first_line_only
 async def test_a_members_list_holds_its_own_filings_and_no_other_firms(client, make_org, make_cert):
     member = await make_org("list-member")
     member_pem, _ = await make_cert(member)

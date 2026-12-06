@@ -259,11 +259,17 @@ _OBJECT_REACHED = """EXISTS (
 _OWN = "submission_id IN (SELECT aivs_guard.own_submissions())"
 _OWN_SUBMISSION = "id IN (SELECT aivs_guard.own_submissions())"
 
-#: A filing is readable where one of its distributions is: its title and
-#: summary go with its content, under the distributions policy, as the object
-#: subquery above does.
-_SUBMISSION_REACHED = """EXISTS (
+#: A filing is readable where one of its distributions is, under the
+#: distributions policy as the object subquery above is, or where it is the
+#: acting firm's own. One EXISTS over a UNION ALL, not two conditions OR-ed:
+#: with the OR, the planner hashed every reachable filing up front, a scan of
+#: every distribution, and joined all of a month's rows before sorting, so a
+#: TAXII page a month behind took 1.5 s at the load fixture's size. As one
+#: correlated EXISTS it probes per row and the page stops at its limit (11 ms).
+_SUBMISSION_VISIBLE = """EXISTS (
     SELECT 1 FROM public.distributions reached WHERE reached.submission_id = submissions.id
+    UNION ALL
+    SELECT 1 WHERE submissions.id IN (SELECT aivs_guard.own_submissions())
 )"""
 _EMBARGO_REACHED = """EXISTS (
     SELECT 1 FROM public.distributions reached
@@ -299,7 +305,7 @@ def member_policy_statements(role: str) -> list[str]:
         f"WITH CHECK ({_OWN})",
         "DROP POLICY IF EXISTS aivs_member_read ON public.submissions",
         f"CREATE POLICY aivs_member_read ON public.submissions FOR SELECT TO {member} "
-        f"USING ({_SUBMISSION_REACHED} OR {_OWN_SUBMISSION})",
+        f"USING ({_SUBMISSION_VISIBLE})",
         # The filer is recorded first (``attribution.record_filing``), so a
         # firm files only as itself: a row it could not read back is refused.
         "DROP POLICY IF EXISTS aivs_member_insert ON public.submissions",

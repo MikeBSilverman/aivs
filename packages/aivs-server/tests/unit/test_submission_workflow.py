@@ -252,6 +252,7 @@ async def test_a_member_cannot_distribute(client, member, isac, circle):
     assert response.status_code == 403
 
 
+@pytest.mark.first_line_only
 async def test_another_member_cannot_see_a_submission(client, member):
     """Identifiers must not be probeable to learn what other firms have filed."""
     _org, pem = await member("meridian-global")

@@ -109,6 +109,23 @@ Search reads every object the member may see, and the policies check each:
 query and search read each object once. With the policies bypassed the same
 search takes 0.28 s.
 
+**Measured again, 2026-12-05, with phase 2** (filings and embargoes under the
+policies too); same volume and host.
+
+| Measure | p50 | p99 | Target |
+| --- | --- | --- | --- |
+| TAXII page, five-minute poll | 3.6 ms | 5.7 ms | NFR-P2: 500 ms |
+| TAXII page, a month behind | 5.6 ms | 10.6 ms | NFR-P2: 500 ms |
+| TAXII page, first poll from the beginning | 5.8 ms | 17.7 ms | NFR-P2: 500 ms |
+| Distribution of 10 objects to 250 members, committed | 17.0 ms | 25.4 ms | NFR-P3: 2 s |
+| Search | 1,322 ms | 1,353 ms (p95 1,348 ms) | NFR-P4: 2 s at p95 |
+
+The filings policy first wrote "reached through a distribution" and "the
+firm's own" as two conditions joined by OR. The planner then hashed every
+reachable filing up front and joined a month's rows before sorting, and the
+month-behind page took 1.5 s at p99. Written as one EXISTS, it probes per row
+(`row_security._SUBMISSION_VISIBLE`).
+
 Before NFR-P5, the month-behind page measured 640 ms from a connection's
 eleventh execution on, missing NFR-P2. The rows below stay targets until the
 run is repeated on a schedule (weekly in CI, as planned) on the target hardware.

@@ -343,6 +343,7 @@ async def test_a_released_embargo_is_no_longer_waiting_for_the_vendor(
     assert await audit_rows(session, "embargo.vendor_ready") == []
 
 
+@pytest.mark.first_line_only
 async def test_a_vendor_lists_only_the_embargoes_naming_it(client, coordinated, world):
     own = await client.get(AWAITING, headers=proxy_headers(world["vendor_pem"]))
     other = await client.get(AWAITING, headers=proxy_headers(world["other_vendor_pem"]))

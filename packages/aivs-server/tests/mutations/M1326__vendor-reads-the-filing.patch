@@ -6,12 +6,12 @@ Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_the_vendo
 diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
 --- a/packages/aivs-server/src/aivs_server/db/row_security.py
 +++ b/packages/aivs-server/src/aivs_server/db/row_security.py
-@@ -299,7 +299,7 @@ def member_policy_statements(role: str) -> list[str]:
+@@ -305,7 +305,7 @@ def member_policy_statements(role: str) -> list[str]:
          f"WITH CHECK ({_OWN})",
          "DROP POLICY IF EXISTS aivs_member_read ON public.submissions",
          f"CREATE POLICY aivs_member_read ON public.submissions FOR SELECT TO {member} "
--        f"USING ({_SUBMISSION_REACHED} OR {_OWN_SUBMISSION})",
-+        f"USING ({_SUBMISSION_REACHED} OR {_OWN_SUBMISSION} OR id IN (SELECT submission_id FROM public.embargoes WHERE {_NAMED_VENDOR}))",
+-        f"USING ({_SUBMISSION_VISIBLE})",
++        f"USING ({_SUBMISSION_VISIBLE} OR id IN (SELECT submission_id FROM public.embargoes WHERE {_NAMED_VENDOR}))",
          # The filer is recorded first (``attribution.record_filing``), so a
          # firm files only as itself: a row it could not read back is refused.
          "DROP POLICY IF EXISTS aivs_member_insert ON public.submissions",

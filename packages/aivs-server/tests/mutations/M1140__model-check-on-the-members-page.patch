@@ -3,10 +3,11 @@ Re-applies: no earlier commit; the shadow view is new in Phase O slice 4, and th
 
 Expect red: packages/aivs-server/tests/unit/test_model_triage.py::test_the_submitter_is_never_shown_the_model_check
 
-diff --git a/packages/aivs-server/src/aivs_server/portal/routes.py b/packages/aivs-server/src/aivs_server/portal/routes.py
---- a/packages/aivs-server/src/aivs_server/portal/routes.py
-+++ b/packages/aivs-server/src/aivs_server/portal/routes.py
-@@ -720,8 +720,6 @@
+diff --git a/packages/aivs-server/src/aivs_server/portal/submission_routes.py b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+index 6fae07b..6296bc3 100644
+--- a/packages/aivs-server/src/aivs_server/portal/submission_routes.py
++++ b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+@@ -189,8 +189,6 @@ async def _model_check_view(
  ) -> dict[str, Any] | None:
      """The model's latest read, to a reviewer alone (shadow, SF-96); ``None`` to
      anyone else, whose request does not query it at all."""

@@ -3,10 +3,11 @@ Re-applies: Phase P slice 1 (Mike, Q16; W2-C1)
 
 Expect red: packages/aivs-server/tests/unit/test_anonymity.py::test_the_portal_files_anonymously_unless_credit_is_ticked[False-True]
 
-diff --git a/packages/aivs-server/src/aivs_server/portal/routes.py b/packages/aivs-server/src/aivs_server/portal/routes.py
---- a/packages/aivs-server/src/aivs_server/portal/routes.py
-+++ b/packages/aivs-server/src/aivs_server/portal/routes.py
-@@ -1041,7 +1041,7 @@
+diff --git a/packages/aivs-server/src/aivs_server/portal/submission_routes.py b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+index 6fae07b..49851b9 100644
+--- a/packages/aivs-server/src/aivs_server/portal/submission_routes.py
++++ b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+@@ -608,7 +608,7 @@ async def submit_finding(
                  "discovery_scope": discovery_scope,
                  # Unticked asks for nothing, which is the owner's default:
                  # anonymous for a member (Mike, Q16), the ISAC's own for the ISAC.

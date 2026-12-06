@@ -4,13 +4,14 @@ Re-applies: the app before Q49, in which no member-facing route served the AIVS 
 Expect red: packages/aivs-server/tests/unit/test_extension_definitions_served.py::test_a_member_resolves_every_aivs_extension_id_to_the_published_file
 
 diff --git a/packages/aivs-server/src/aivs_server/main.py b/packages/aivs-server/src/aivs_server/main.py
+index 66023aa..0303008 100644
 --- a/packages/aivs-server/src/aivs_server/main.py
 +++ b/packages/aivs-server/src/aivs_server/main.py
-@@ -452,7 +452,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
+@@ -460,7 +460,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
      app.include_router(coordination.router)
      app.include_router(documents.router)
      app.include_router(proposals.router)
 -    app.include_router(extension_definitions.router)
      app.include_router(portal_enrol_routes.router)
-     app.include_router(portal_routes.router)
-     app.include_router(portal_admin_routes.router)
+     # Where portal/routes.py's routes were before it was split, in its order.
+     app.include_router(portal_login_routes.router)

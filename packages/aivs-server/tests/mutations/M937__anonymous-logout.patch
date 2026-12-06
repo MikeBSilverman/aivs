@@ -3,10 +3,11 @@ Re-applies: logout before 075aefb
 
 Expect red: packages/aivs-server/tests/unit/test_portal.py::test_signing_out_names_who_signed_out
 
-diff --git a/packages/aivs-server/src/aivs_server/portal/routes.py b/packages/aivs-server/src/aivs_server/portal/routes.py
---- a/packages/aivs-server/src/aivs_server/portal/routes.py
-+++ b/packages/aivs-server/src/aivs_server/portal/routes.py
-@@ -293,7 +293,6 @@ async def logout(
+diff --git a/packages/aivs-server/src/aivs_server/portal/login_routes.py b/packages/aivs-server/src/aivs_server/portal/login_routes.py
+index e35224b..98cfd23 100644
+--- a/packages/aivs-server/src/aivs_server/portal/login_routes.py
++++ b/packages/aivs-server/src/aivs_server/portal/login_routes.py
+@@ -211,7 +211,6 @@ async def logout(
          # and a sign-out could not be tied to the operator or the firm.
          await record_independently(
              action=AuditAction.LOGOUT,

@@ -3,10 +3,11 @@ Re-applies: the portal's release verb without its editor check
 
 Expect red: packages/aivs-server/tests/unit/test_coordinated_embargo.py::test_a_reviewer_who_is_not_an_editor_cannot_release_from_the_portal
 
-diff --git a/packages/aivs-server/src/aivs_server/portal/routes.py b/packages/aivs-server/src/aivs_server/portal/routes.py
---- a/packages/aivs-server/src/aivs_server/portal/routes.py
-+++ b/packages/aivs-server/src/aivs_server/portal/routes.py
-@@ -943,8 +943,6 @@ async def perform_action(
+diff --git a/packages/aivs-server/src/aivs_server/portal/submission_routes.py b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+index 6fae07b..f210542 100644
+--- a/packages/aivs-server/src/aivs_server/portal/submission_routes.py
++++ b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+@@ -396,8 +396,6 @@ async def perform_action(
      }
      if verb not in {"distribute", "confirm", "revoke", "release_embargo", *targets}:
          raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")

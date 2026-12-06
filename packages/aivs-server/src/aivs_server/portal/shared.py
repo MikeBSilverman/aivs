@@ -40,7 +40,7 @@ from aivs_server.auth.policy import can_view_instance_status, is_auditor, is_isa
 from aivs_server.auth.sessions import SessionRejectedError
 from aivs_server.auth.staff_auth import authentication_session
 from aivs_server.config import Settings
-from aivs_server.db.models import ClientCertificate, Organization
+from aivs_server.db.models import ClientCertificate, Organization, Submission
 from aivs_server.services.member_staff_reads import own_display_name
 
 __all__ = [
@@ -59,6 +59,7 @@ __all__ = [
     "set_notice",
     "signed_out_response",
     "stamp",
+    "submission_row",
     "tlp_label",
 ]
 
@@ -334,3 +335,16 @@ async def certificate_organisation(session: SessionDep, fingerprint: str) -> Org
         )
     ).scalar_one_or_none()
     return organisation
+
+
+def submission_row(item: Submission) -> dict[str, Any]:
+    """One submission as every list and the detail screen show it."""
+    return {
+        "id": str(item.id),
+        "title": item.title,
+        "state": str(item.state),
+        "tlp": str(item.tlp),
+        "tlp_label": tlp_label(item.tlp),
+        "scope": str(item.discovery_scope).replace("_", " "),
+        "created_at": stamp(item.created_at),
+    }

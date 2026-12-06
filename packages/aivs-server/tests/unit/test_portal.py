@@ -35,7 +35,7 @@ from aivs_server.db.models import (
     Webhook,
     WebhookDelivery,
 )
-from aivs_server.portal import routes as portal_routes
+from aivs_server.portal import submission_routes
 from tests.conftest import ISAC_STAFF_ROLES, proxy_headers
 
 pytestmark = pytest.mark.db
@@ -795,7 +795,7 @@ async def test_content_the_database_refuses_returns_the_form_not_a_500(
         statement = "INSERT INTO stix_objects ..."
         raise DataError(statement, {}, Exception("value too long for type"))
 
-    monkeypatch.setattr(portal_routes, "create_submission", refused_by_storage)
+    monkeypatch.setattr(submission_routes, "create_submission", refused_by_storage)
 
     response = await client.post(
         "/portal/submit",
@@ -861,6 +861,6 @@ def test_the_hold_until_time_is_read_as_utc_and_an_offset_is_converted(value, ex
     """Relabelling a supplied offset as UTC moved the embargo by the offset, silently."""
     form = FormData([("circle_ids", str(uuid.uuid4())), ("release_at", value)])
 
-    _circles, release_at = portal_routes._parse_distribute_form(form)
+    _circles, release_at = submission_routes._parse_distribute_form(form)
 
     assert release_at == expected

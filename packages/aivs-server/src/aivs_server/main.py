@@ -86,9 +86,11 @@ from aivs_server.observability import run_periodically
 from aivs_server.portal import admin_routes as portal_admin_routes
 from aivs_server.portal import document_routes as portal_document_routes
 from aivs_server.portal import enrol_routes as portal_enrol_routes
+from aivs_server.portal import login_routes as portal_login_routes
 from aivs_server.portal import reading_routes as portal_reading_routes
 from aivs_server.portal import routes as portal_routes
 from aivs_server.portal import sso_routes as portal_sso_routes
+from aivs_server.portal import submission_routes as portal_submission_routes
 from aivs_server.portal import vulnerability_routes as portal_vulnerability_routes
 from aivs_server.services.attribution import values_under_other_keys
 from aivs_server.services.audit_read_summary import summarise_audit_reads
@@ -460,7 +462,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(proposals.router)
     app.include_router(extension_definitions.router)
     app.include_router(portal_enrol_routes.router)
+    # Where portal/routes.py's routes were before it was split, in its order.
+    app.include_router(portal_login_routes.router)
     app.include_router(portal_routes.router)
+    app.include_router(portal_submission_routes.router)
     app.include_router(portal_admin_routes.router)
     app.include_router(portal_sso_routes.router)
     app.include_router(scim.router)

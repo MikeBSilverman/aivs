@@ -3,10 +3,11 @@ Re-applies: _parse_distribute_form before 022600c
 
 Expect red: packages/aivs-server/tests/unit/test_portal.py::test_the_hold_until_time_is_read_as_utc_and_an_offset_is_converted
 
-diff --git a/packages/aivs-server/src/aivs_server/portal/routes.py b/packages/aivs-server/src/aivs_server/portal/routes.py
---- a/packages/aivs-server/src/aivs_server/portal/routes.py
-+++ b/packages/aivs-server/src/aivs_server/portal/routes.py
-@@ -694,16 +694,7 @@ def _parse_distribute_form(form: Any) -> tuple[list[uuid.UUID], dt.datetime | No
+diff --git a/packages/aivs-server/src/aivs_server/portal/submission_routes.py b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+index 6fae07b..5ac2d40 100644
+--- a/packages/aivs-server/src/aivs_server/portal/submission_routes.py
++++ b/packages/aivs-server/src/aivs_server/portal/submission_routes.py
+@@ -349,16 +349,7 @@ def _parse_distribute_form(form: Any) -> tuple[list[uuid.UUID], dt.datetime | No
          message = "the hold-until time could not be read"
          raise SubmissionError(message) from exc
  

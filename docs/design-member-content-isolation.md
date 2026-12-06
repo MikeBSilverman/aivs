@@ -134,10 +134,20 @@ and interval rule.
 
 **Phases.** 1 (built): the guard and the two content tables. 2 (built):
 `submissions` and `embargoes`, whose titles, summaries and coordination notes
-are content too. Next: the document tables. Members read documents on the
-staff login today (the member login is granted nothing on them), so they are
-outside the guard; closing that moves those reads to the member login under
-policies of their own.
+are content too.
+
+**Not under the guard, by decision (Mike, 2026-12-05).** Some of a member's
+requests run on the staff login on purpose. These are the five modules that
+`tests/unit/test_staff_session_reach.py` admits by name: documents, the
+member staff reads and writes, proposals, and one attribution lookup. The
+staff login reads every row, so the policies do not bound them. Each is a
+fixed set of queries with bound parameters, keyed on the authenticated
+caller, so the residual is an injection inside one of those modules, not
+anywhere on the member path. Putting documents under the guard would need a
+claim that names the person as well as the firm, because a draft is its
+author's and a grant can name one person. It would also need member-login
+grants on the five document tables, and policies for authors and for open
+grants. That waits until the penetration test or a pilot asks for it (R32).
 
 What the member login still reads of every firm, and why it is not content:
 `circles`, `taxii_collections` and `sector_events` (the ISAC's own structure),

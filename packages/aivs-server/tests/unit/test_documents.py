@@ -42,11 +42,11 @@ from aivs_server.db.models import (
 )
 from aivs_server.rewrap_secrets import rewrap
 from aivs_server.services import documents
+from aivs_server.services.document_content import DocumentUnreadableError
 from aivs_server.services.documents import (
     DocumentNotFoundError,
     DocumentRefusedError,
     DocumentStaleError,
-    DocumentUnreadableError,
 )
 from aivs_server.services.offboarding import offboard_org
 from aivs_server.services.quarantine import quarantine_org

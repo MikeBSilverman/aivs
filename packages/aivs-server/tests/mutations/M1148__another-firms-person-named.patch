@@ -4,9 +4,10 @@ Re-applies: no earlier commit; documents are new in Phase I slice I1, and this i
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_another_firms_person_cannot_be_named
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..20df4a9 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -266,7 +266,7 @@
+@@ -296,7 +296,7 @@ async def _may_name(
      """Whether the owner may grant to this principal (SF-2), as an allow-list."""
      if principal is GrantPrincipal.OPERATOR:
          person = await db.get(Operator, principal_id)

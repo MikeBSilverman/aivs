@@ -4,9 +4,10 @@ Re-applies: no earlier commit; documents are new in Phase I slice I1, and this i
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_comments_are_bounded_in_size_and_rate
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..bb31c45 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -486,7 +486,7 @@
+@@ -524,7 +524,7 @@ async def add_comment(
          if not 1 <= version_number <= await _latest_number(db, document_id):
              msg = "there is no such version to comment on"
              raise DocumentRefusedError(msg)

@@ -4,9 +4,10 @@ Re-applies: no earlier commit; the document surface is new in Phase I slice I2, 
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_the_code_is_stored_only_as_its_hash_and_its_rotation_audited
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..9cf6ec8 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -608,7 +608,7 @@
+@@ -644,7 +644,7 @@ _SHARING_CODE_BYTES: Final[int] = 20
  
  
  def _code_digest(code: str) -> str:

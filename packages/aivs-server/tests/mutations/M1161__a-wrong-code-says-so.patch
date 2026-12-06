@@ -4,9 +4,10 @@ Re-applies: no earlier commit; the document surface is new in Phase I slice I2, 
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_a_wrong_an_unknown_and_an_out_of_bound_code_are_one_404_byte_for_byte
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..6afc181 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -609,7 +609,10 @@
+@@ -629,7 +629,10 @@ async def _named(
      if sharing_code is not None:
          if principal is not GrantPrincipal.ORGANIZATION or principal_id is not None:
              return None

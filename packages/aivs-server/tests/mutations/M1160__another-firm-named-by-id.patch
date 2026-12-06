@@ -5,9 +5,10 @@ Expect red: packages/aivs-server/tests/unit/test_documents.py::test_another_firm
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_another_firm_named_by_its_id_is_the_same_404
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..3754a44 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -611,8 +611,6 @@
+@@ -631,8 +631,6 @@ async def _named(
              return None
          return await _resolve_sharing_code(db, sharing_code)
      is_other_firm = principal is GrantPrincipal.ORGANIZATION and principal_id != owner_org_id

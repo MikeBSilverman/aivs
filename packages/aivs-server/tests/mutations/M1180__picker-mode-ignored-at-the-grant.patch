@@ -6,9 +6,10 @@ Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_under_th
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_under_the_picker_a_firm_posted_past_the_form_is_the_constant_404
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..d2ee0ea 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -611,7 +611,7 @@
+@@ -631,7 +631,7 @@ async def _named(
              return None
          return await _resolve_sharing_code(db, sharing_code)
      is_other_firm = principal is GrantPrincipal.ORGANIZATION and principal_id != owner_org_id

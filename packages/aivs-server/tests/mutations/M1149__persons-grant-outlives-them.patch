@@ -5,9 +5,10 @@ Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_persons_gr
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_person_grant_without_the_firms_ends_entirely_when_they_leave
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..881effb 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -208,7 +208,6 @@
+@@ -257,7 +257,6 @@ def _open_grant(ctx: AuthContext, now: dt.datetime) -> ColumnElement[bool]:
          DocumentGrant.principal_operator_id == ctx.operator_id,
          exists().where(
              person.id == DocumentGrant.principal_operator_id,

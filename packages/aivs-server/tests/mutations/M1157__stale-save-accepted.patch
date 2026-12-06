@@ -4,9 +4,10 @@ Re-applies: no earlier commit; documents are new in Phase I slice I1, and this i
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_stale_save_is_refused_and_a_current_one_makes_the_next_version
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..7f4339d 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -435,8 +435,6 @@
+@@ -473,8 +473,6 @@ async def save_version(
              db, ctx, document_id, at_least=DocumentPermission.EDIT, now=now, for_update=True
          )
          _require_open(document)

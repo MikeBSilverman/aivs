@@ -4,9 +4,10 @@ Re-applies: no earlier commit; documents are new in Phase I slice I1, and this i
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_grantee_cannot_pass_the_document_on
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..5f91bae 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -629,8 +629,6 @@ async def grant_access(
+@@ -582,8 +582,6 @@ async def grant_access(
          document, _held = await _visible(
              db, ctx, document_id, at_least=DocumentPermission.EDIT, now=now, for_update=True
          )

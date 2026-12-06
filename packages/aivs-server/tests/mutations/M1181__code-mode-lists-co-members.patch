@@ -5,9 +5,10 @@ Expect red: packages/aivs-server/tests/unit/test_documents.py::test_under_code_t
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_the_share_form_lists_only_the_owners_own_firm
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..8eb8015 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -946,7 +946,7 @@
+@@ -1184,7 +1184,7 @@ async def nameable_principals(
          return []
      async with _staff(session, ctx) as db:
          named = await _own_firm(db, ctx)

@@ -3,6 +3,7 @@ Re-applies: the owner's view read through a pause, which empties it, so the refu
 
 Expect red: packages/aivs-server/tests/unit/test_document_reports.py::test_validate_during_a_pause_names_the_pause
 diff --git a/packages/aivs-server/src/aivs_server/services/document_reports.py b/packages/aivs-server/src/aivs_server/services/document_reports.py
+index 2b9ece8..eab884c 100644
 --- a/packages/aivs-server/src/aivs_server/services/document_reports.py
 +++ b/packages/aivs-server/src/aivs_server/services/document_reports.py
 @@ -84,8 +84,6 @@ async def report_citation_problem(

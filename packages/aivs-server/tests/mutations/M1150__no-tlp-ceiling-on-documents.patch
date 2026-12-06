@@ -4,9 +4,10 @@ Re-applies: no earlier commit; documents are new in Phase I slice I1, and this i
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_red_document_is_not_found_over_sso_and_read_with_a_certificate
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..8a7c312 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -227,7 +227,7 @@
+@@ -276,7 +276,7 @@ async def _permission(
      db: AsyncSession, ctx: AuthContext, document: Document, *, now: dt.datetime
  ) -> DocumentPermission | None:
      """What ``ctx`` may do with ``document`` now, or ``None``: then it does not exist for it."""

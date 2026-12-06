@@ -3,11 +3,12 @@ Re-applies: finishing as first planned, with the report filed and every grantee 
 
 Expect red: packages/aivs-server/tests/unit/test_document_reports.py::test_finishing_closes_every_grant_outside_the_owner_firm
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..d748c46 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -818,7 +818,7 @@ async def finish_document(
+@@ -793,7 +793,7 @@ async def finish_document(
          version = await _version(db, document_id, None)
-         link = _document_reference(artifact_url(public_base_url, document_id), version)
+         link = document_reference(artifact_url(public_base_url, document_id), version)
          submission_id = await _file_report(db, ctx, document, report, link, key=key, now=now)
 -        closed = await _close_grants_outside_owner(db, document, now=now)
 +        closed = 0

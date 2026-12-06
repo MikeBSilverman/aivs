@@ -4,15 +4,16 @@ Re-applies: _comments before Q48, returning every comment's author_operator_id w
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_grantee_sees_the_owner_and_itself_by_name_and_a_third_firm_as_a_reader
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_a_comment_names_its_person_to_the_owner_and_a_third_firm_is_a_reader_label
 
-diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
---- a/packages/aivs-server/src/aivs_server/services/documents.py
-+++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -1179,7 +1179,7 @@ def _shown_author(
+diff --git a/packages/aivs-server/src/aivs_server/services/document_content.py b/packages/aivs-server/src/aivs_server/services/document_content.py
+index b738d7e..7041a7f 100644
+--- a/packages/aivs-server/src/aivs_server/services/document_content.py
++++ b/packages/aivs-server/src/aivs_server/services/document_content.py
+@@ -203,7 +203,7 @@ def shown_author(
      stable across documents, so it would link "Reader 1" here to a label there.
      """
      if reader.sees_grantees or org_id in {owner_org_id, reader.org_id} or label is None:
 -        person = operator_id if reader.is_owner_firm else None
 +        person = operator_id
-         return _ShownAuthor(org_id=org_id, org_name=org_name, operator_id=person)
-     return _ShownAuthor(org_id=None, org_name=label, operator_id=None)
+         return ShownAuthor(org_id=org_id, org_name=org_name, operator_id=person)
+     return ShownAuthor(org_id=None, org_name=label, operator_id=None)
  

@@ -3,11 +3,12 @@ Re-applies: grantee names to every reader in the owning firm, though only its ed
 
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_an_owner_colleague_who_may_only_view_sees_its_firm_and_labels_for_the_rest
 
-diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
---- a/packages/aivs-server/src/aivs_server/services/documents.py
-+++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -1144,7 +1144,7 @@ def _comment_reader(
-     return _CommentReader(
+diff --git a/packages/aivs-server/src/aivs_server/services/document_content.py b/packages/aivs-server/src/aivs_server/services/document_content.py
+index b738d7e..b8aea04 100644
+--- a/packages/aivs-server/src/aivs_server/services/document_content.py
++++ b/packages/aivs-server/src/aivs_server/services/document_content.py
+@@ -168,7 +168,7 @@ def comment_reader(
+     return CommentReader(
          org_id=ctx.org_id,
          is_owner_firm=is_owner_firm,
 -        sees_grantees=is_owner_firm and permission is DocumentPermission.EDIT,

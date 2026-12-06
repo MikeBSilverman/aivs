@@ -5,9 +5,10 @@ Expect red: packages/aivs-server/tests/unit/test_documents.py::test_only_the_fir
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_only_an_org_admin_rotates_and_the_status_never_shows_the_code
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..650fcd4 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -626,7 +626,7 @@
+@@ -662,7 +662,7 @@ async def rotate_sharing_code(session: AsyncSession, ctx: AuthContext, *, now: d
      The firm's own org admins only. Grants already made with the old code stand:
      the owner has already shared.
      """

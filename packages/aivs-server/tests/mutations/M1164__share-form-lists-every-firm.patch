@@ -4,9 +4,10 @@ Re-applies: no earlier commit; the document surface is new in Phase I slice I2, 
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_the_share_form_lists_only_the_owners_own_firm
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..fc3c282 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -958,6 +958,7 @@
+@@ -1196,6 +1196,7 @@ async def _own_firm(
      db: AsyncSession, ctx: AuthContext
  ) -> list[tuple[GrantPrincipal, uuid.UUID, str]]:
      firm = await db.get(Organization, ctx.org_id)
@@ -14,7 +15,7 @@ diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packag
      people = (
          await db.scalars(
              select(Operator)
-@@ -968,6 +969,7 @@
+@@ -1206,6 +1207,7 @@ async def _own_firm(
      named: list[tuple[GrantPrincipal, uuid.UUID, str]] = []
      if firm is not None:
          named.append((GrantPrincipal.ORGANIZATION, firm.id, f"{firm.name} (everyone)"))

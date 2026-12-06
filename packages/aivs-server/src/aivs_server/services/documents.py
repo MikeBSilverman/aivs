@@ -47,6 +47,15 @@ treated as absent. Bodies are plain text: no stored markup.
 through the ordinary pipeline and closes every grant outside the owner firm;
 the report links the finished body, which :func:`read_finished_body` serves to
 whoever may read that report, by the server's own link from the document.
+
+**Why this is one module.** It is long because it is the door: every function
+here that serves a request opens the staff session through :func:`_staff` and
+decides from the caller's grant, and keeping them together keeps that invariant
+in one place a reviewer can read. Splitting it by feature would have each new
+module borrowing ``_staff``, and the threat model's R32 row names the staff-door
+modules a member's request may reach. What needs no session and decides no
+access (the shapes returned, the keys, how a comment names its author, the
+report bundle) lives in ``services.document_content``.
 """
 
 from __future__ import annotations
@@ -57,10 +66,10 @@ import hashlib
 import hmac
 import os
 import uuid
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Final
 
 from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -79,8 +88,6 @@ from aivs_schemas.enums import (
     OrgType,
     SubmissionState,
 )
-from aivs_schemas.extension.builders import format_stix_timestamp
-from aivs_schemas.extension.policy import DOCUMENT_REFERENCE_SOURCE
 from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.attribution_key import AttributionKey
 from aivs_server.auth.context import AuthContext
@@ -109,6 +116,24 @@ from aivs_server.db.models import (
     OrgSharingCode,
     StixObject,
 )
+from aivs_server.services.document_content import (
+    CommentReader,
+    CommentView,
+    DocumentSummary,
+    DocumentUnreadableError,
+    DocumentView,
+    FinishedBody,
+    GrantView,
+    body_sha256,
+    comment_reader,
+    comment_view,
+    content_box,
+    document_reference,
+    new_document_key,
+    reader_labels,
+    report_bundle,
+    shown_author,
+)
 from aivs_server.services.document_reports import unseen_by_caller
 from aivs_server.services.submissions import SubmissionError, apply_transition, create_submission
 from aivs_server.services.visible import visible_objects
@@ -118,9 +143,6 @@ __all__ = [
     "DocumentNotFoundError",
     "DocumentRefusedError",
     "DocumentStaleError",
-    "DocumentUnreadableError",
-    "DocumentView",
-    "FinishedBody",
     "ReportRequest",
     "add_comment",
     "artifact_url",
@@ -146,7 +168,6 @@ MAX_COMMENT_CHARS: Final[int] = 4_000
 #: Comments one person may write in an hour, as a socket message is bounded.
 COMMENTS_PER_HOUR: Final[int] = 60
 _HOUR: Final[dt.timedelta] = dt.timedelta(hours=1)
-_DEK_BYTES: Final[int] = 32
 #: The most objects one report may cite; a report about more is a collection.
 MAX_CITED: Final[int] = 200
 #: The finished body's route, under ``public_base_url``. The document id is in
@@ -190,44 +211,6 @@ class DocumentRefusedError(Exception):
     """
 
 
-class DocumentUnreadableError(RuntimeError):
-    """The document's key no longer opens: its whole history is lost."""
-
-
-@dataclass(frozen=True)
-class CommentView:
-    id: uuid.UUID
-    version_number: int
-    #: The commenter's firm, or ``None`` with a per-document label such as
-    #: "Reader 2" in ``author_org_name`` where the reader may not learn who else
-    #: holds the document (SF-106; see ``_shown_author``).
-    author_org_id: uuid.UUID | None
-    author_org_name: str
-    #: The person, shown only to a reader in the document's owning firm (SF-106).
-    #: An operator id is opaque but stable across documents, so a grantee at
-    #: another firm could tell that two documents' comments came from one person.
-    author_operator_id: uuid.UUID | None
-    body: str
-    created_at: dt.datetime
-
-
-@dataclass(frozen=True)
-class DocumentView:
-    id: uuid.UUID
-    owner_org_id: uuid.UUID
-    owner_name: str
-    title: str
-    abstract: str | None
-    tlp: TLP
-    state: DocumentState
-    version: int
-    version_number: int
-    content_sha256: str
-    body: str
-    permission: DocumentPermission
-    comments: tuple[CommentView, ...]
-
-
 @dataclass(frozen=True)
 class ReportRequest:
     """What the finisher states about the report a finish files (SF-101)."""
@@ -239,12 +222,6 @@ class ReportRequest:
     #: Whether the owner asks to be named. Without it the report is anonymous
     #: (SF-85), and the ISAC's own reports are the ISAC's either way.
     credit: bool
-
-
-@dataclass(frozen=True)
-class FinishedBody:
-    body: str
-    content_sha256: str
 
 
 # ---------------------------------------------------------------------------
@@ -384,30 +361,6 @@ async def _visible(
 # ---------------------------------------------------------------------------
 # Keys
 # ---------------------------------------------------------------------------
-def _new_key(box: SecretBox, document_id: uuid.UUID) -> tuple[bytes, bytes]:
-    """A fresh DEK and its sealed form, bound to the document's id."""
-    dek = os.urandom(_DEK_BYTES)
-    sealed = box.seal(
-        base64.b64encode(dek).decode("ascii"),
-        purpose=SecretPurpose.DOCUMENT_KEY,
-        subject=document_id,
-    )
-    return dek, sealed
-
-
-def _content_box(box: SecretBox, document: Document) -> SecretBox:
-    """The box keyed by the document's DEK; a DEK that does not open loses the history."""
-    opened = box.unseal(
-        document.dek_sealed, purpose=SecretPurpose.DOCUMENT_KEY, subject=document.id
-    )
-    if opened is None:
-        msg = str(document.id)
-        raise DocumentUnreadableError(msg)
-    return SecretBox(active=base64.b64decode(opened), algorithm=box.algorithm)
-
-
-def _sha256(body: str) -> str:
-    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -448,7 +401,7 @@ async def create_document(
         msg = f"a {tlp.value} document cannot be written from this session"
         raise DocumentRefusedError(msg)
     document_id = uuid.uuid4()
-    dek, sealed = _new_key(box, document_id)
+    dek, sealed = new_document_key(box, document_id)
     async with _staff(session, ctx) as db:
         db.add(
             Document(
@@ -492,7 +445,7 @@ def _add_version(
         DocumentVersion(
             document_id=document_id,
             number=number,
-            content_sha256=_sha256(body),
+            content_sha256=body_sha256(body),
             body_sealed=content.seal(
                 body,
                 purpose=SecretPurpose.DOCUMENT_VERSION,
@@ -525,7 +478,7 @@ async def save_version(
         number = await _latest_number(db, document_id) + 1
         _add_version(
             db,
-            _content_box(box, document),
+            content_box(box, document),
             document_id=document_id,
             number=number,
             body=_bounded(body, MAX_BODY_CHARS, "body"),
@@ -579,7 +532,7 @@ async def add_comment(
                 id=comment_id,
                 document_id=document_id,
                 version_number=version_number,
-                body_sealed=_content_box(box, document).seal(
+                body_sealed=content_box(box, document).seal(
                     _bounded(body, MAX_COMMENT_CHARS, "comment"),
                     purpose=SecretPurpose.DOCUMENT_COMMENT,
                     subject=f"{document_id}:{comment_id}",
@@ -838,7 +791,7 @@ async def finish_document(
         _require_finishable(ctx, document)
         await _require_citable(db, ctx, report.cited, now=now)
         version = await _version(db, document_id, None)
-        link = _document_reference(artifact_url(public_base_url, document_id), version)
+        link = document_reference(artifact_url(public_base_url, document_id), version)
         submission_id = await _file_report(db, ctx, document, report, link, key=key, now=now)
         closed = await _close_grants_outside_owner(db, document, now=now)
         details = {"from": document.state.value, "to": DocumentState.FINISHED.value}
@@ -884,32 +837,6 @@ async def _require_citable(
         raise DocumentRefusedError(msg)
 
 
-def _document_reference(url: str, version: DocumentVersion) -> dict[str, object]:
-    return {
-        "source_name": DOCUMENT_REFERENCE_SOURCE,
-        "description": f"the finished document, version {version.number}",
-        "url": url,
-        "hashes": {"SHA-256": version.content_sha256},
-    }
-
-
-def _report_bundle(document: Document, cited: frozenset[str], now: dt.datetime) -> dict[str, Any]:
-    stamp = format_stix_timestamp(now)
-    report: dict[str, Any] = {
-        "type": "report",
-        "spec_version": "2.1",
-        "id": f"report--{uuid.uuid4()}",
-        "created": stamp,
-        "modified": stamp,
-        "published": stamp,
-        "name": document.title,
-        "object_refs": sorted(cited),
-    }
-    if document.abstract:
-        report["description"] = document.abstract
-    return {"type": "bundle", "id": f"bundle--{uuid.uuid4()}", "objects": [report]}
-
-
 async def _file_report(
     db: AsyncSession,
     ctx: AuthContext,
@@ -936,7 +863,7 @@ async def _file_report(
             discovery_scope=report.discovery_scope,
             # Nothing asked is anonymous; credit asks to be named (``resolve_anonymity``).
             distribute_anonymously=False if report.credit else None,
-            bundle=_report_bundle(document, report.cited, now),
+            bundle=report_bundle(document, report.cited, now),
             filed_for=None,
             via="document",
         )
@@ -1025,7 +952,7 @@ async def read_finished_body(
             raise DocumentNotFoundError
         number = document.finished_version_number
         version = await _version(db, document_id, number)
-        body = _content_box(box, document).unseal(
+        body = content_box(box, document).unseal(
             version.body_sealed,
             purpose=SecretPurpose.DOCUMENT_VERSION,
             subject=f"{document_id}:{version.number}",
@@ -1080,7 +1007,7 @@ async def read_document(
         document, permission = await _visible(
             db, ctx, document_id, at_least=DocumentPermission.VIEW, now=now, for_update=False
         )
-        content = _content_box(box, document)
+        content = content_box(box, document)
         version = await _version(db, document_id, version_number)
         body = content.unseal(
             version.body_sealed,
@@ -1091,7 +1018,7 @@ async def read_document(
             msg = f"{document_id}:{version.number}"
             raise DocumentUnreadableError(msg)
         comments = await _comments(
-            db, content, document, reader=_comment_reader(ctx, document, permission)
+            db, content, document, reader=comment_reader(ctx, document, permission)
         )
         owner = await db.get(Organization, document.owner_org_id)
         db.add(
@@ -1132,74 +1059,8 @@ async def _version(db: AsyncSession, document_id: uuid.UUID, number: int | None)
     return version
 
 
-@dataclass(frozen=True)
-class _CommentReader:
-    """Who is reading a document's comments, as far as naming authors goes."""
-
-    org_id: uuid.UUID | None
-    #: In the owning firm: every comment names its person.
-    is_owner_firm: bool
-    #: May list the document's grants (the owning firm's editors, as
-    #: ``list_grants``): every comment names its firm.
-    sees_grantees: bool
-
-
-@dataclass(frozen=True)
-class _ShownAuthor:
-    org_id: uuid.UUID | None
-    org_name: str
-    operator_id: uuid.UUID | None
-
-
-def _comment_reader(
-    ctx: AuthContext, document: Document, permission: DocumentPermission
-) -> _CommentReader:
-    is_owner_firm = ctx.org_id == document.owner_org_id
-    return _CommentReader(
-        org_id=ctx.org_id,
-        is_owner_firm=is_owner_firm,
-        sees_grantees=is_owner_firm and permission is DocumentPermission.EDIT,
-    )
-
-
-def _reader_labels(
-    owner_org_id: uuid.UUID, author_orgs: Sequence[uuid.UUID]
-) -> dict[uuid.UUID, str]:
-    """A "Reader N" label for each commenting firm but the owner, by first comment.
-
-    The order is the document's own, so a label is stable within it and says
-    nothing across documents; every reader gets the same numbering, so two
-    grantees comparing notes agree on who "Reader 2" is without learning who.
-    """
-    firsts = list(dict.fromkeys(org for org in author_orgs if org != owner_org_id))
-    return {org: f"Reader {number}" for number, org in enumerate(firsts, start=1)}
-
-
-def _shown_author(
-    reader: _CommentReader,
-    *,
-    owner_org_id: uuid.UUID,
-    org_id: uuid.UUID,
-    org_name: str,
-    operator_id: uuid.UUID,
-    label: str | None,
-) -> _ShownAuthor:
-    """How one comment names its author to this reader (SF-106).
-
-    Only the owning firm's editors may know who else holds the document, so to
-    anyone else a third firm is a label. Every grantee knows whose document it
-    is, and who it is itself, so those two firms are named. The person is named
-    only within the owning firm, and never beside a label: an operator id is
-    stable across documents, so it would link "Reader 1" here to a label there.
-    """
-    if reader.sees_grantees or org_id in {owner_org_id, reader.org_id} or label is None:
-        person = operator_id if reader.is_owner_firm else None
-        return _ShownAuthor(org_id=org_id, org_name=org_name, operator_id=person)
-    return _ShownAuthor(org_id=None, org_name=label, operator_id=None)
-
-
 async def _comments(
-    db: AsyncSession, content: SecretBox, document: Document, *, reader: _CommentReader
+    db: AsyncSession, content: SecretBox, document: Document, *, reader: CommentReader
 ) -> tuple[CommentView, ...]:
     """The document's comments, each naming its author as far as the reader may see."""
     rows = (
@@ -1211,10 +1072,10 @@ async def _comments(
             .order_by(DocumentComment.created_at, DocumentComment.id)
         )
     ).all()
-    labels = _reader_labels(document.owner_org_id, [org_id for _row, org_id, _name in rows])
+    labels = reader_labels(document.owner_org_id, [org_id for _row, org_id, _name in rows])
     views = []
     for row, author_org_id, author_org_name in rows:
-        shown = _shown_author(
+        shown = shown_author(
             reader,
             owner_org_id=document.owner_org_id,
             org_id=author_org_id,
@@ -1222,55 +1083,13 @@ async def _comments(
             operator_id=row.author_operator_id,
             label=labels.get(author_org_id),
         )
-        views.append(_comment_view(content, document.id, row, shown))
+        views.append(comment_view(content, document.id, row, shown))
     return tuple(views)
-
-
-def _comment_view(
-    content: SecretBox, document_id: uuid.UUID, row: DocumentComment, shown: _ShownAuthor
-) -> CommentView:
-    body = content.unseal(
-        row.body_sealed,
-        purpose=SecretPurpose.DOCUMENT_COMMENT,
-        subject=f"{document_id}:{row.id}",
-    )
-    if body is None:
-        msg = f"{document_id}:{row.id}"
-        raise DocumentUnreadableError(msg)
-    return CommentView(
-        id=row.id,
-        version_number=row.version_number,
-        author_org_id=shown.org_id,
-        author_org_name=shown.org_name,
-        author_operator_id=shown.operator_id,
-        body=body,
-        created_at=row.created_at,
-    )
 
 
 # ---------------------------------------------------------------------------
 # Listings
 # ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class DocumentSummary:
-    id: uuid.UUID
-    title: str
-    state: DocumentState
-    tlp: TLP
-    owner_name: str
-    permission: DocumentPermission
-    updated_at: dt.datetime
-
-
-@dataclass(frozen=True)
-class GrantView:
-    id: uuid.UUID
-    principal_type: GrantPrincipal
-    principal_id: uuid.UUID
-    principal_name: str
-    permission: DocumentPermission
-    expires_at: dt.datetime | None
-    revoked_at: dt.datetime | None
 
 
 async def list_documents(

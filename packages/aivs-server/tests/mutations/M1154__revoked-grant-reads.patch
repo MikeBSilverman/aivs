@@ -4,9 +4,10 @@ Re-applies: no earlier commit; documents are new in Phase I slice I1, and this i
 Expect red: packages/aivs-server/tests/unit/test_documents.py::test_a_revoked_grant_reads_nothing
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..963d12d 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -217,7 +217,6 @@
+@@ -266,7 +266,6 @@ def _open_grant(ctx: AuthContext, now: dt.datetime) -> ColumnElement[bool]:
          DocumentGrant.principal_org_id == ctx.org_id,
      )
      return and_(

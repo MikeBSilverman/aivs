@@ -6,14 +6,15 @@ Expect red: packages/aivs-server/tests/unit/test_documents.py::test_an_owner_col
 Expect red: packages/aivs-server/tests/unit/test_documents_api.py::test_a_comment_names_its_person_to_the_owner_and_a_third_firm_is_a_reader_label
 
 diff --git a/packages/aivs-server/src/aivs_server/services/documents.py b/packages/aivs-server/src/aivs_server/services/documents.py
+index 733d9cd..0134d79 100644
 --- a/packages/aivs-server/src/aivs_server/services/documents.py
 +++ b/packages/aivs-server/src/aivs_server/services/documents.py
-@@ -1197,7 +1197,7 @@ async def _comments(
+@@ -1072,7 +1072,7 @@ async def _comments(
              .order_by(DocumentComment.created_at, DocumentComment.id)
          )
      ).all()
--    labels = _reader_labels(document.owner_org_id, [org_id for _row, org_id, _name in rows])
+-    labels = reader_labels(document.owner_org_id, [org_id for _row, org_id, _name in rows])
 +    labels: dict[uuid.UUID, str] = {}
      views = []
      for row, author_org_id, author_org_name in rows:
-         shown = _shown_author(
+         shown = shown_author(

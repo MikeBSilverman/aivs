@@ -155,10 +155,24 @@ async def record_embargo(
     return embargo
 
 
-async def _embargo_of(session: AsyncSession, submission_id: uuid.UUID) -> Embargo:
-    embargo = (
+async def embargo_record(session: AsyncSession, submission_id: uuid.UUID) -> Embargo | None:
+    """The submission's embargo, or ``None`` if it was never held."""
+    return (
         await session.execute(select(Embargo).where(Embargo.submission_id == submission_id))
     ).scalar_one_or_none()
+
+
+async def embargo_waiting(session: AsyncSession, submission_id: uuid.UUID) -> bool:
+    """Whether the submission has an embargo that has not yet been released."""
+    embargo = await embargo_record(session, submission_id)
+    return embargo is not None and embargo.status in (
+        EmbargoStatus.PENDING,
+        EmbargoStatus.EXTENDED,
+    )
+
+
+async def _embargo_of(session: AsyncSession, submission_id: uuid.UUID) -> Embargo:
+    embargo = await embargo_record(session, submission_id)
     if embargo is None:
         msg = "this submission is not under embargo"
         raise EmbargoError(msg)

@@ -18,10 +18,10 @@ the evidence pack, which is the record of what arrived).
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import Row, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aivs_schemas.enums import VISIBLE_SUBMISSION_STATES
@@ -32,9 +32,11 @@ from aivs_server.db.models import Distribution, StixObject, Submission
 __all__ = [
     "VulnerabilityNotVisibleError",
     "ever_related_stix_ids",
+    "recent_visible_objects",
     "related_stix_ids",
     "require_visible_vulnerability",
     "visible_objects",
+    "visible_submission_count",
 ]
 
 
@@ -132,6 +134,47 @@ async def ever_related_stix_ids(
     return sorted(
         {target_ref if source_ref == stix_id else source_ref for source_ref, target_ref in rows}
     )
+
+
+async def recent_visible_objects(
+    session: AsyncSession, ctx: AuthContext, now: dt.datetime, *, limit: int
+) -> Sequence[Row[Any]]:
+    """The newest distributions the caller can read: ``date_added``, ``name``,
+    ``stix_id``, ``type`` and the submission's ``tlp``, newest first.
+
+    Through the shared visibility predicate, not a restatement of it. Written
+    out by hand in the portal, this had two of its three conditions and was
+    missing the submission-state term: the portal and the TAXII feed would have
+    disagreed about what a member can see the moment a state outside
+    ``VISIBLE_SUBMISSION_STATES`` became reachable.
+    """
+    rows = await session.execute(
+        select(
+            Distribution.date_added,
+            StixObject.name,
+            StixObject.stix_id,
+            StixObject.type,
+            Submission.tlp,
+        )
+        .join(StixObject, StixObject.id == Distribution.stix_object_id)
+        .join(Submission, Submission.id == Distribution.submission_id)
+        .where(distribution_visibility_clause(ctx, now))
+        .order_by(Distribution.date_added.desc())
+        .limit(limit)
+    )
+    return rows.all()
+
+
+async def visible_submission_count(
+    session: AsyncSession, ctx: AuthContext, now: dt.datetime
+) -> int:
+    """How many submissions the caller can read at least one object of."""
+    count = await session.scalar(
+        select(func.count(func.distinct(Distribution.submission_id)))
+        .join(Submission, Submission.id == Distribution.submission_id)
+        .where(distribution_visibility_clause(ctx, now))
+    )
+    return count or 0
 
 
 def _touching(visible: Select[Any], stix_id: str) -> Select[Any]:

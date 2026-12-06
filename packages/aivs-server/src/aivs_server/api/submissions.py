@@ -15,7 +15,6 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aivs_schemas.enums import SubmissionState
@@ -57,24 +56,26 @@ from aivs_server.auth.policy import (
     uses_staff_database,
 )
 from aivs_server.db.models import (
-    Distribution,
-    Embargo,
     Organization,
-    StixObject,
     Submission,
     SubmissionTriage,
 )
 from aivs_server.notify.events import (
+    circle_ids_for_submission,
     queue_visibility_notifications,
 )
 from aivs_server.services.attribution import (
     is_submitted_by,
-    submissions_filed_by,
     submitter_of,
     submitter_shown_to,
 )
 from aivs_server.services.distribution import DistributionError, distribute_submission
-from aivs_server.services.embargo import EmbargoError, extend_embargo, release_early_and_announce
+from aivs_server.services.embargo import (
+    EmbargoError,
+    embargo_record,
+    extend_embargo,
+    release_early_and_announce,
+)
 from aivs_server.services.member_staff_reads import first_pass_of, submission_history
 from aivs_server.services.member_staff_writes import (
     submit_own_submission,
@@ -83,6 +84,7 @@ from aivs_server.services.member_staff_writes import (
 )
 from aivs_server.services.model_triage import latest_model_read
 from aivs_server.services.revocation import revoke_contribution
+from aivs_server.services.submission_reads import stix_ids_of, submissions_listed_for
 from aivs_server.services.submissions import (
     STORAGE_ERRORS,
     SubmissionError,
@@ -211,12 +213,7 @@ async def list_submissions(
     A member sees their own organisation's submissions; the hosting ISAC sees
     all of them, which is what lets it work a validation queue.
     """
-    query = select(Submission).order_by(Submission.created_at.desc()).limit(limit)
-    if not can_review_submissions(ctx):
-        query = query.where(Submission.id.in_(await submissions_filed_by(ctx.org_id)))
-    if state is not None:
-        query = query.where(Submission.state == state)
-    rows = (await session.execute(query)).scalars().all()
+    rows = await submissions_listed_for(session, ctx, state=state, limit=limit)
     return [await present_submission(session, row, ctx, key) for row in rows]
 
 
@@ -232,31 +229,9 @@ async def get_submission(
         session, ctx, submission_id, for_update=False, key=key
     )
 
-    stix_ids = list(
-        (
-            await session.execute(
-                select(StixObject.stix_id)
-                .where(StixObject.submission_id == submission.id)
-                .order_by(StixObject.stix_id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    circle_ids = list(
-        (
-            await session.execute(
-                select(Distribution.circle_id)
-                .where(Distribution.submission_id == submission.id)
-                .distinct()
-            )
-        )
-        .scalars()
-        .all()
-    )
-    embargo = (
-        await session.execute(select(Embargo).where(Embargo.submission_id == submission.id))
-    ).scalar_one_or_none()
+    stix_ids = await stix_ids_of(session, submission.id)
+    circle_ids = await circle_ids_for_submission(session, submission.id)
+    embargo = await embargo_record(session, submission.id)
 
     transitions = await submission_history(session, ctx, submission.id)
 

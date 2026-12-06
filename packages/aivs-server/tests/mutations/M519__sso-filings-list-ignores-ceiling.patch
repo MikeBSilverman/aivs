@@ -3,14 +3,15 @@ Re-applies: (T8, uncommitted) "Member sign-in through the ISAC's identity provid
 
 Expect red: packages/aivs-server/tests/unit/test_member_sso.py::test_an_sso_session_lists_only_its_firms_filings_within_the_ceiling
 
-diff --git a/packages/aivs-server/src/aivs_server/portal/routes.py b/packages/aivs-server/src/aivs_server/portal/routes.py
---- a/packages/aivs-server/src/aivs_server/portal/routes.py
-+++ b/packages/aivs-server/src/aivs_server/portal/routes.py
-@@ -484,7 +484,6 @@
+diff --git a/packages/aivs-server/src/aivs_server/services/submission_reads.py b/packages/aivs-server/src/aivs_server/services/submission_reads.py
+index d0141ef..2b3b6f5 100644
+--- a/packages/aivs-server/src/aivs_server/services/submission_reads.py
++++ b/packages/aivs-server/src/aivs_server/services/submission_reads.py
+@@ -65,7 +65,6 @@ async def own_filings(
                  select(Submission)
                  .where(
                      Submission.id.in_(await submissions_filed_by(ctx.org_id)),
 -                    tlp_ceiling_clause(ctx),
                  )
                  .order_by(Submission.created_at.desc())
-                 .limit(200)
+                 .limit(limit)

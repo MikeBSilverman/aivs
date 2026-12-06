@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -29,10 +30,16 @@ from aivs_server.audit.log import AuditAction, record
 from aivs_server.auth.attribution_key import AttributionKey
 from aivs_server.auth.context import AuthContext
 from aivs_server.auth.policy import can_acknowledge_own_submission, require
-from aivs_server.db.models import Acknowledgment, Submission
+from aivs_server.db.models import Acknowledgment, Organization, Submission
 from aivs_server.services.attribution import is_submitted_by
 
-__all__ = ["AssertionNotFoundError", "assert_receipt", "retrieved_submission_ids"]
+__all__ = [
+    "AssertionNotFoundError",
+    "ReceiptSummary",
+    "assert_receipt",
+    "receipts_by_organisation",
+    "retrieved_submission_ids",
+]
 
 
 class AssertionNotFoundError(LookupError):
@@ -160,3 +167,37 @@ async def _todays(
             )
         )
     ).scalar_one()
+
+
+@dataclass(frozen=True)
+class ReceiptSummary:
+    """One organisation's receipts of one kind and route, for the submitter's screen."""
+
+    org_slug: str
+    ack_type: AckType
+    via: AckVia
+    first_at: dt.datetime
+    occurrences: int
+
+
+async def receipts_by_organisation(
+    session: AsyncSession, submission_id: uuid.UUID
+) -> list[ReceiptSummary]:
+    """Each organisation's receipts of a submission, grouped by kind and route, by slug.
+
+    The caller decides who may see this (``policy.can_view_submission_receipts``).
+    """
+    rows = await session.execute(
+        select(
+            Organization.slug,
+            Acknowledgment.ack_type,
+            Acknowledgment.via,
+            func.min(Acknowledgment.created_at),
+            func.count(),
+        )
+        .join(Organization, Organization.id == Acknowledgment.org_id)
+        .where(Acknowledgment.submission_id == submission_id)
+        .group_by(Organization.slug, Acknowledgment.ack_type, Acknowledgment.via)
+        .order_by(Organization.slug)
+    )
+    return [ReceiptSummary(*row) for row in rows.all()]

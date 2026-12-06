@@ -72,6 +72,7 @@ __all__ = [
     "CircleMembershipError",
     "MembershipStartRefusedError",
     "ReconcileResult",
+    "active_circles",
     "add_circle_members",
     "circles_listed_for",
     "open_member_counts",
@@ -762,3 +763,16 @@ async def taxii_inbox_open(session: AsyncSession, circle_id: uuid.UUID) -> bool:
         )
     )
     return bool(can_write)
+
+
+async def active_circles(session: AsyncSession) -> list[Circle]:
+    """Every active circle, by name: where an editor may distribute."""
+    return list(
+        (
+            await session.execute(
+                select(Circle).where(Circle.is_active.is_(True)).order_by(Circle.name)
+            )
+        )
+        .scalars()
+        .all()
+    )

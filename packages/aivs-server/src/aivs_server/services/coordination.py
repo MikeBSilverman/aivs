@@ -50,6 +50,7 @@ __all__ = [
     "CoordinationError",
     "backstop_days",
     "coordinated_backstop",
+    "coordinating_vendors",
     "embargoes_awaiting",
     "record_vendor_ready",
     "require_coordinating_vendor",
@@ -193,3 +194,25 @@ async def record_vendor_ready(
         extra={"submission_id": str(submission_id)},
     )
     return embargo
+
+
+async def coordinating_vendors(session: AsyncSession) -> list[Organization]:
+    """The organisations an editor may name as a coordinated embargo's vendor, by name.
+
+    The same two conditions ``require_coordinating_vendor`` refuses on, so the
+    form offers nothing the distribution would then refuse.
+    """
+    return list(
+        (
+            await session.execute(
+                select(Organization)
+                .where(
+                    Organization.org_type == OrgType.VENDOR,
+                    Organization.status == OrgStatus.ACTIVE,
+                )
+                .order_by(Organization.name)
+            )
+        )
+        .scalars()
+        .all()
+    )

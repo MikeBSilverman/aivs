@@ -23,13 +23,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
-from sqlalchemy import func, select
 
 from aivs_schemas.enums import (
     TLP,
-    EmbargoStatus,
-    OrgStatus,
-    OrgType,
     ReadingDepth,
     SubmissionState,
 )
@@ -52,13 +48,11 @@ from aivs_server.auth.policy import (
     can_validate_in_bulk,
     can_view_submission,
     can_view_submission_receipts,
-    distribution_visibility_clause,
     holds_submitter_rights,
     is_isac_editor,
     readable_circle_grants,
     require,
     tlp_ceiling,
-    tlp_ceiling_clause,
     uses_staff_database,
 )
 from aivs_server.auth.secretbox import SecretBox
@@ -67,12 +61,7 @@ from aivs_server.auth.staff_auth import sign_in_with_password, sign_out
 from aivs_server.config import Settings
 from aivs_server.db.clock import database_now
 from aivs_server.db.models import (
-    Acknowledgment,
-    Circle,
-    Distribution,
-    Embargo,
     Organization,
-    StixObject,
     Submission,
 )
 from aivs_server.notify.events import queue_visibility_notifications
@@ -93,10 +82,13 @@ from aivs_server.portal.shared import (
     tlp_label,
 )
 from aivs_server.portal.submitter_view import lint_hits, telemetry_rows
-from aivs_server.services.attribution import is_submitted_by, submissions_filed_by
+from aivs_server.services.acknowledgments import receipts_by_organisation
+from aivs_server.services.attribution import is_submitted_by
 from aivs_server.services.bulk_validation import GroupMemberNotFoundError, validate_group
+from aivs_server.services.circles import active_circles
+from aivs_server.services.coordination import coordinating_vendors
 from aivs_server.services.distribution import DistributionError, distribute_submission
-from aivs_server.services.embargo import release_early_and_announce
+from aivs_server.services.embargo import embargo_waiting, release_early_and_announce
 from aivs_server.services.isac_drafts import WaitingDraft, waiting_isac_drafts
 from aivs_server.services.member_staff_reads import (
     first_pass_of,
@@ -115,6 +107,14 @@ from aivs_server.services.publication import PublicationPausedError
 from aivs_server.services.review_queue import ReviewGroup, queued_for_review
 from aivs_server.services.revocation import revocable, revoke_contribution
 from aivs_server.services.sector_events import pinned_events
+from aivs_server.services.submission_reads import (
+    awaiting_review_count,
+    object_raws,
+    own_filings,
+    own_filings_count,
+    proxy_filings_to_confirm,
+)
+from aivs_server.services.submission_reads import object_count as object_count_of
 from aivs_server.services.submissions import (
     STORAGE_ERRORS,
     SubmissionError,
@@ -124,6 +124,7 @@ from aivs_server.services.submissions import (
     load_submission,
 )
 from aivs_server.services.triage import shown_findings
+from aivs_server.services.visible import recent_visible_objects, visible_submission_count
 
 __all__ = ["router"]
 
@@ -327,27 +328,7 @@ async def dashboard(request: Request, settings: SettingsDep, session: SessionDep
     available = 0
     recent: list[dict[str, Any]] = []
     if circle_grants:
-        rows = (
-            await session.execute(
-                select(
-                    Distribution.date_added,
-                    StixObject.name,
-                    StixObject.stix_id,
-                    StixObject.type,
-                    Submission.tlp,
-                )
-                .join(StixObject, StixObject.id == Distribution.stix_object_id)
-                .join(Submission, Submission.id == Distribution.submission_id)
-                # The shared predicate, not a restatement of it. Written out by
-                # hand, this had two of its three conditions and was missing the
-                # submission-state term -- the portal and the TAXII feed would
-                # have disagreed about what a member can see the moment a state
-                # outside VISIBLE_SUBMISSION_STATES became reachable.
-                .where(distribution_visibility_clause(ctx, now))
-                .order_by(Distribution.date_added.desc())
-                .limit(10)
-            )
-        ).all()
+        rows = await recent_visible_objects(session, ctx, now, limit=10)
         recent = [
             {
                 "date_added": stamp(row.date_added),
@@ -359,33 +340,10 @@ async def dashboard(request: Request, settings: SettingsDep, session: SessionDep
             }
             for row in rows
         ]
-        available = (
-            await session.scalar(
-                select(func.count(func.distinct(Distribution.submission_id)))
-                .join(Submission, Submission.id == Distribution.submission_id)
-                .where(distribution_visibility_clause(ctx, now))
-            )
-        ) or 0
+        available = await visible_submission_count(session, ctx, now)
 
-    ours = (
-        await session.scalar(
-            select(func.count())
-            .select_from(Submission)
-            .where(
-                Submission.id.in_(await submissions_filed_by(ctx.org_id)), tlp_ceiling_clause(ctx)
-            )
-        )
-    ) or 0
-
-    awaiting = 0
-    if can_review_submissions(ctx):
-        awaiting = (
-            await session.scalar(
-                select(func.count())
-                .select_from(Submission)
-                .where(Submission.state == SubmissionState.SUBMITTED)
-            )
-        ) or 0
+    ours = await own_filings_count(session, ctx)
+    awaiting = await awaiting_review_count(session) if can_review_submissions(ctx) else 0
 
     organization = await session.get(Organization, ctx.org_id)
     context = base_context(request, settings, ctx, await operator_name(session, ctx), "dashboard")
@@ -418,20 +376,9 @@ async def _filed_for_you(
     The webhook notice reaches only a member that registered one and
     subscribed to the event; this reaches whoever signs in.
     """
-    rows = await session.execute(
-        select(Submission)
-        .where(
-            Submission.id.in_(await submissions_filed_by(ctx.org_id)),
-            Submission.filed_on_behalf.is_(True),
-            Submission.proxy_confirmed_at.is_(None),
-            Submission.state != SubmissionState.WITHDRAWN,
-        )
-        .order_by(Submission.proxy_confirm_by.asc().nulls_last(), Submission.created_at)
-    )
     return [
         {"id": str(item.id), "title": item.title, "confirm_by": stamp(item.proxy_confirm_by)}
-        for item in rows.scalars()
-        if awaiting_confirmation(item, now)
+        for item in await proxy_filings_to_confirm(session, ctx, now)
     ]
 
 
@@ -466,21 +413,7 @@ async def list_submissions(
 ) -> Response:
     """Submissions filed by this analyst's organisation."""
     ctx, _csrf_hash = await current_session(request, settings)
-    rows = (
-        (
-            await session.execute(
-                select(Submission)
-                .where(
-                    Submission.id.in_(await submissions_filed_by(ctx.org_id)),
-                    tlp_ceiling_clause(ctx),
-                )
-                .order_by(Submission.created_at.desc())
-                .limit(200)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    rows = await own_filings(session, ctx, limit=200)
 
     context = base_context(request, settings, ctx, await operator_name(session, ctx), "submissions")
     context.update(
@@ -615,13 +548,7 @@ async def submission_detail(
     ):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Not found")
 
-    object_count = (
-        await session.scalar(
-            select(func.count())
-            .select_from(StixObject)
-            .where(StixObject.submission_id == submission.id)
-        )
-    ) or 0
+    object_count = await object_count_of(session, submission.id)
 
     transitions = await submission_history(session, ctx, submission.id)
 
@@ -629,30 +556,15 @@ async def submission_detail(
 
     receipts: list[dict[str, Any]] | None = None
     if can_view_submission_receipts(ctx):
-        rows = (
-            await session.execute(
-                select(
-                    Organization.slug,
-                    Acknowledgment.ack_type,
-                    Acknowledgment.via,
-                    func.min(Acknowledgment.created_at).label("first_at"),
-                    func.count().label("occurrences"),
-                )
-                .join(Organization, Organization.id == Acknowledgment.org_id)
-                .where(Acknowledgment.submission_id == submission.id)
-                .group_by(Organization.slug, Acknowledgment.ack_type, Acknowledgment.via)
-                .order_by(Organization.slug)
-            )
-        ).all()
         receipts = [
             {
-                "org_slug": row.slug,
+                "org_slug": row.org_slug,
                 "ack_type": str(row.ack_type),
                 "via": str(row.via),
                 "first_at": stamp(row.first_at),
                 "occurrences": row.occurrences,
             }
-            for row in rows
+            for row in await receipts_by_organisation(session, submission.id)
         ]
 
     context = base_context(request, settings, ctx, await operator_name(session, ctx), "submissions")
@@ -772,7 +684,7 @@ async def _available_actions(
                 "reason": False,
             },
         )
-    if can_change_embargo(ctx) and await _embargo_waiting(session, submission.id):
+    if can_change_embargo(ctx) and await embargo_waiting(session, submission.id):
         # Q53: how an editor acts on a coordinated embargo's vendor saying it is
         # ready, and the escape hatch for any embargo. Re-checks the content rules.
         actions.append(
@@ -798,16 +710,8 @@ async def _available_actions(
         if action["verb"] == "validate":
             # The AI gate's changes, each a checkbox the editor ticks by name:
             # a routine click must not carry a consequential machine change.
-            raws = (
-                (
-                    await session.execute(
-                        select(StixObject.raw).where(StixObject.submission_id == submission.id)
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            action["acknowledge"] = await consequential_changes(session, submission, list(raws))
+            raws = await object_raws(session, submission.id)
+            action["acknowledge"] = await consequential_changes(session, submission, raws)
 
     circles: list[dict[str, Any]] = []
     if can_transition_submission(
@@ -817,39 +721,20 @@ async def _available_actions(
         owner_is_isac=owner_is_isac,
         owner_is_caller=owner_is_caller,
     ):
-        rows = (
-            (
-                await session.execute(
-                    select(Circle).where(Circle.is_active.is_(True)).order_by(Circle.name)
-                )
-            )
-            .scalars()
-            .all()
-        )
         circles = [
             {"id": str(row.id), "name": row.name, "minimum_tlp": tlp_label(row.minimum_tlp)}
-            for row in rows
+            for row in await active_circles(session)
         ]
 
     return actions, circles
 
 
-async def _embargo_waiting(session: SessionDep, submission_id: uuid.UUID) -> bool:
-    """Whether the submission has an embargo that has not yet been released."""
-    status_now = await session.scalar(
-        select(Embargo.status).where(Embargo.submission_id == submission_id)
-    )
-    return status_now in (EmbargoStatus.PENDING, EmbargoStatus.EXTENDED)
-
-
 async def _coordinating_vendors(session: SessionDep) -> list[dict[str, str]]:
     """The organisations an editor may name as a coordinated embargo's vendor (Q53)."""
-    rows = await session.execute(
-        select(Organization.id, Organization.name)
-        .where(Organization.org_type == OrgType.VENDOR, Organization.status == OrgStatus.ACTIVE)
-        .order_by(Organization.name)
-    )
-    return [{"id": str(org_id), "name": name} for org_id, name in rows.all()]
+    return [
+        {"id": str(vendor.id), "name": vendor.name}
+        for vendor in await coordinating_vendors(session)
+    ]
 
 
 def _parse_coordinating_vendor(form: Any) -> uuid.UUID | None:

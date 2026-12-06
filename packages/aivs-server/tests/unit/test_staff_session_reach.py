@@ -12,6 +12,13 @@ member's request goes through, each function keyed on the caller's
 organisation; ``auth.staff_auth`` is where every request is authenticated,
 keyed on what it presented.
 
+A module's private helper that opens one (``documents._staff``,
+``member_staff_reads._reader``) is an entry point too: imported elsewhere, it
+hands a staff session to a module this list never reviewed, and the
+one-door guarantee would hold only by convention. Public functions are not:
+each answers one question keyed on its caller, which is what admitting their
+module meant.
+
 Parsed, not grepped: a docstring that names ``get_sessionmaker`` is not an
 import of it.
 """
@@ -66,32 +73,94 @@ ALLOWED: Final[dict[str, str]] = {
 }
 
 
+def _names_from(tree: ast.AST, module: str, entry_points: frozenset[str]) -> Iterator[str]:
+    """Every one of ``entry_points`` the module imports from, or reads off, ``module``."""
+    package, _, leaf = module.rpartition(".")
+    aliases = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == module:
+            yield from (alias.name for alias in node.names if alias.name in entry_points)
+        if isinstance(node, ast.ImportFrom) and node.module == package:
+            aliases |= {alias.asname or alias.name for alias in node.names if alias.name == leaf}
+        if isinstance(node, ast.Import):
+            aliases |= {alias.asname or alias.name for alias in node.names if alias.name == module}
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr in entry_points
+            and isinstance(node.value, ast.Name)
+            and node.value.id in aliases
+        ):
+            yield node.attr
+
+
 def _names_from_engine(tree: ast.AST) -> Iterator[str]:
     """Every staff entry point the module imports from, or reads off, ``db.engine``."""
-    engine_aliases = set()
-    for node in ast.walk(tree):
+    return _names_from(tree, ENGINE_MODULE, STAFF_ENTRY_POINTS)
+
+
+def _module_name(path: Path) -> str:
+    return "aivs_server." + path.relative_to(SOURCE).with_suffix("").as_posix().replace("/", ".")
+
+
+def _private_openers(sources: dict[Path, ast.AST]) -> dict[str, frozenset[str]]:
+    """Each module's private functions whose own body uses a staff entry point."""
+    openers: dict[str, frozenset[str]] = {}
+    for path, tree in sources.items():
+        local = _local_entry_names(tree)
+        names = frozenset(
+            node.name
+            for node in ast.iter_child_nodes(tree)
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.name.startswith("_")
+            and _uses(node, local)
+        )
+        if names:
+            openers[_module_name(path)] = names
+    return openers
+
+
+def _local_entry_names(tree: ast.AST) -> tuple[set[str], set[str]]:
+    """The names a module binds to staff entry points, and to ``db.engine`` itself."""
+    bound: set[str] = set()
+    engine_aliases: set[str] = set()
+    for node in ast.iter_child_nodes(tree):
         if isinstance(node, ast.ImportFrom) and node.module == ENGINE_MODULE:
-            yield from (alias.name for alias in node.names if alias.name in STAFF_ENTRY_POINTS)
+            bound |= {a.asname or a.name for a in node.names if a.name in STAFF_ENTRY_POINTS}
         if isinstance(node, ast.ImportFrom) and node.module == "aivs_server.db":
-            engine_aliases |= {alias.asname or alias.name for alias in node.names}
+            engine_aliases |= {a.asname or a.name for a in node.names if a.name == "engine"}
         if isinstance(node, ast.Import):
-            engine_aliases |= {
-                alias.asname or alias.name for alias in node.names if alias.name == ENGINE_MODULE
-            }
-    for node in ast.walk(tree):
+            engine_aliases |= {a.asname or a.name for a in node.names if a.name == ENGINE_MODULE}
+    return bound, engine_aliases
+
+
+def _uses(function: ast.AST, local: tuple[set[str], set[str]]) -> bool:
+    """Whether ``function``'s own body names one of the module's staff entry points."""
+    bound, engine_aliases = local
+    for node in ast.walk(function):
+        if isinstance(node, ast.Name) and node.id in bound:
+            return True
         if (
             isinstance(node, ast.Attribute)
             and node.attr in STAFF_ENTRY_POINTS
             and isinstance(node.value, ast.Name)
             and node.value.id in engine_aliases
         ):
-            yield node.attr
+            return True
+    return False
 
 
 def _reaching_modules() -> dict[str, set[str]]:
+    sources = {
+        path: ast.parse(path.read_text(encoding="utf-8")) for path in sorted(SOURCE.rglob("*.py"))
+    }
+    openers = _private_openers(sources)
     found: dict[str, set[str]] = {}
-    for path in sorted(SOURCE.rglob("*.py")):
-        names = set(_names_from_engine(ast.parse(path.read_text(encoding="utf-8"))))
+    for path, tree in sources.items():
+        names = set(_names_from_engine(tree))
+        for module, helpers in openers.items():
+            if module != _module_name(path):
+                names |= {f"{module}.{name}" for name in _names_from(tree, module, helpers)}
         if names:
             found[path.relative_to(SOURCE).as_posix()] = names
     return found
@@ -124,3 +193,22 @@ def test_an_import_from_another_spelling_is_caught():
     )
     for source in spellings:
         assert set(_names_from_engine(ast.parse(source))), source
+
+
+def test_a_private_helper_that_opens_the_staff_login_is_an_entry_point():
+    """documents._staff hands out a staff session; a module importing it opens one."""
+    sources = {
+        path: ast.parse(path.read_text(encoding="utf-8")) for path in sorted(SOURCE.rglob("*.py"))
+    }
+    openers = _private_openers(sources)
+    assert "_staff" in openers.get("aivs_server.services.documents", frozenset())
+    documents = "aivs_server.services.documents"
+    spellings = (
+        "from aivs_server.services.documents import _staff",
+        "from aivs_server.services import documents\ndocuments._staff(session, ctx)",
+        "import aivs_server.services.documents as d\nd._staff",
+    )
+    for source in spellings:
+        assert set(_names_from(ast.parse(source), documents, openers[documents])), source
+    public = "from aivs_server.services.documents import read_document"
+    assert not set(_names_from(ast.parse(public), documents, openers[documents]))

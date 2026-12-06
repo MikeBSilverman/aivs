@@ -1,0 +1,17 @@
+Mutation M1329: a module outside the reviewed list borrows documents.py's staff session
+Re-applies: the gap T1 found planning T27's documents.py split: test_staff_session_reach saw only imports of db.engine's names, so a module importing documents._staff opened the staff login off the list
+
+Expect red: packages/aivs-server/tests/unit/test_staff_session_reach.py::test_only_the_named_modules_can_open_the_staff_login
+
+diff --git a/packages/aivs-server/src/aivs_server/services/document_reports.py b/packages/aivs-server/src/aivs_server/services/document_reports.py
+index 2b9ece8..550dc73 100644
+--- a/packages/aivs-server/src/aivs_server/services/document_reports.py
++++ b/packages/aivs-server/src/aivs_server/services/document_reports.py
+@@ -30,6 +30,7 @@ from aivs_server.auth.memberships import load_circle_grants
+ from aivs_server.auth.policy import visible_content_clause
+ from aivs_server.db.models import Distribution, Document, Organization, StixObject, Submission
+ from aivs_server.services.attribution import submissions_filed_by
++from aivs_server.services.documents import _staff
+ from aivs_server.services.instance import distribution_is_paused
+ from aivs_server.services.visible import visible_objects
+ 

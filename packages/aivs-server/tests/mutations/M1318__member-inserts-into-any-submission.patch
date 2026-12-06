@@ -6,12 +6,12 @@ Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_firm_ca
 diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
 --- a/packages/aivs-server/src/aivs_server/db/row_security.py
 +++ b/packages/aivs-server/src/aivs_server/db/row_security.py
-@@ -272,7 +272,7 @@ def member_policy_statements(role: str) -> list[str]:
+@@ -296,7 +296,7 @@ def member_policy_statements(role: str) -> list[str]:
          f"USING ({_OBJECT_REACHED} OR {_OWN})",
          "DROP POLICY IF EXISTS aivs_member_insert ON public.stix_objects",
          f"CREATE POLICY aivs_member_insert ON public.stix_objects FOR INSERT TO {member} "
 -        f"WITH CHECK ({_OWN})",
 +        "WITH CHECK (true)",
-         *(f"GRANT EXECUTE ON FUNCTION {function} TO {member}" for function in MEMBER_FUNCTIONS),
-         f"GRANT USAGE ON SCHEMA aivs_guard TO {member}",
-     ]
+         "DROP POLICY IF EXISTS aivs_member_read ON public.submissions",
+         f"CREATE POLICY aivs_member_read ON public.submissions FOR SELECT TO {member} "
+         f"USING ({_SUBMISSION_REACHED} OR {_OWN_SUBMISSION})",

@@ -273,7 +273,7 @@ context records `auth_method` and, for humans, `operator_id` and
 Every transaction on the member login, for an active member caller, starts by
 setting `aivs.claim` to a claim signed for the caller's organisation
 (`db/row_security.py`, from the session's `after_begin`), and row-level
-security on `stix_objects` and `distributions` admits only what that
+security on `stix_objects`, `distributions`, `submissions` and `embargoes` admits only what that
 organisation may reach, so SQL on the member path is bound to one firm's
 content (R32, SF-112). The application's own clause still decides what a
 request shows.

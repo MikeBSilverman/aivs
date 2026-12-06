@@ -732,7 +732,7 @@ def test_the_migration_switches_row_security_on_and_closes_the_key(migrated_url:
     guarded = _scalars(
         migrated_url,
         "SELECT relname FROM pg_class WHERE relrowsecurity "
-        "AND relname IN ('stix_objects', 'distributions')",
+        "AND relnamespace = 'public'::regnamespace",
     )
     callable_by_anyone = _scalars(
         migrated_url,
@@ -741,6 +741,20 @@ def test_the_migration_switches_row_security_on_and_closes_the_key(migrated_url:
     )
     keys = _scalars(migrated_url, "SELECT length(key)::text FROM aivs_guard.claim_key")
 
-    assert guarded == {"stix_objects", "distributions"}
+    assert guarded == {"stix_objects", "distributions", "submissions", "embargoes"}
     assert callable_by_anyone == set()
     assert keys == {"32"}
+
+
+@pytest.mark.requirement("SF-112")
+def test_a_filer_is_checked_against_its_submission_at_commit(migrated_url: str):
+    """The filer is recorded before its submission, which the member login may
+    insert only as its own (R32); a key checked at once refuses that order.
+    ``alembic check`` does not compare a key's deferral, so this asks Postgres."""
+    deferral = _scalars(
+        migrated_url,
+        "SELECT condeferrable::text || ' ' || condeferred::text FROM pg_constraint "
+        "WHERE conname = 'fk_submitters_submission_id'",
+    )
+
+    assert deferral == {"true true"}

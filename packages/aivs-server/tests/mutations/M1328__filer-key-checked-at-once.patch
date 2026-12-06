@@ -1,0 +1,17 @@
+Mutation M1328: the filer key is checked at once
+Re-applies: the migration leaving the filer's foreign key immediate
+
+Expect red: packages/aivs-server/tests/migrations/test_migrated_schema.py::test_a_filer_is_checked_against_its_submission_at_commit
+
+diff --git a/packages/aivs-server/alembic/versions/20261205_1000_c4a9e3d7b2f8_filings_under_row_security.py b/packages/aivs-server/alembic/versions/20261205_1000_c4a9e3d7b2f8_filings_under_row_security.py
+--- a/packages/aivs-server/alembic/versions/20261205_1000_c4a9e3d7b2f8_filings_under_row_security.py
++++ b/packages/aivs-server/alembic/versions/20261205_1000_c4a9e3d7b2f8_filings_under_row_security.py
+@@ -57,7 +57,7 @@ def _filer_key(*, deferred: bool) -> None:
+ 
+ 
+ def upgrade() -> None:
+-    _filer_key(deferred=True)
++    _filer_key(deferred=False)
+     for table in _GUARDED:
+         op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+ 

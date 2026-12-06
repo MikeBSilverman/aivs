@@ -1,0 +1,17 @@
+Mutation M1326: the coordinating vendor reads the filing
+Re-applies: the vendor clause on the submissions policy as well as the embargoes one
+
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_the_vendor_reads_the_embargo_and_not_the_filing
+
+diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
+--- a/packages/aivs-server/src/aivs_server/db/row_security.py
++++ b/packages/aivs-server/src/aivs_server/db/row_security.py
+@@ -299,7 +299,7 @@ def member_policy_statements(role: str) -> list[str]:
+         f"WITH CHECK ({_OWN})",
+         "DROP POLICY IF EXISTS aivs_member_read ON public.submissions",
+         f"CREATE POLICY aivs_member_read ON public.submissions FOR SELECT TO {member} "
+-        f"USING ({_SUBMISSION_REACHED} OR {_OWN_SUBMISSION})",
++        f"USING ({_SUBMISSION_REACHED} OR {_OWN_SUBMISSION} OR id IN (SELECT submission_id FROM public.embargoes WHERE {_NAMED_VENDOR}))",
+         # The filer is recorded first (``attribution.record_filing``), so a
+         # firm files only as itself: a row it could not read back is refused.
+         "DROP POLICY IF EXISTS aivs_member_insert ON public.submissions",

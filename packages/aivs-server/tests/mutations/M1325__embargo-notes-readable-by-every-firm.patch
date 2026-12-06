@@ -1,0 +1,16 @@
+Mutation M1325: every firm reads every embargo's coordination notes
+Re-applies: phase 1 as it was, with row-level security off for embargoes
+
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_an_embargo_is_read_by_its_filer_and_its_vendor_and_by_no_circle_member
+
+diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
+--- a/packages/aivs-server/src/aivs_server/db/row_security.py
++++ b/packages/aivs-server/src/aivs_server/db/row_security.py
+@@ -73,7 +73,6 @@ GUARDED_TABLES: Final[tuple[str, ...]] = (
+     "public.stix_objects",
+     "public.distributions",
+     "public.submissions",
+-    "public.embargoes",
+ )
+ 
+ 

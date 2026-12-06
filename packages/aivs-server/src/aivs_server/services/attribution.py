@@ -97,18 +97,21 @@ class FilingRecord:
 async def record_filing(
     session: AsyncSession, key: AttributionKey, submission: Submission, record: FilingRecord
 ) -> None:
-    """Add the new ``submission``, tagged with its filer, and record who filed it.
+    """Record who filed the new ``submission``, then add it, tagged with its filer.
 
     The tag is bound to the submission's id, which SQLAlchemy would otherwise
     choose only at INSERT; so the id is chosen here, before the row exists
     (CLAUDE.md section 5, "a value bound to a row id").
+
+    The filer goes first, under a foreign key checked at commit. On the member
+    login row-level security admits a submission row, on insert and on the
+    read back of its defaults, only as one of the acting firm's own filings,
+    which is what this record says it is (R32).
     """
     # The annotation says UUID; before the INSERT the attribute is None.
     if cast("uuid.UUID | None", submission.id) is None:
         submission.id = uuid.uuid4()
     submission.owner_tag = key.owner_tag(record.org_id, submission.id)
-    session.add(submission)
-    await session.flush()
     session.add(
         SubmissionFiler(
             submission_id=submission.id,
@@ -118,6 +121,8 @@ async def record_filing(
             proxy_consent_sha256=record.proxy_consent,
         )
     )
+    await session.flush()
+    session.add(submission)
     await session.flush()
 
 
@@ -273,8 +278,10 @@ async def filings_without_their_record(
 
     ``(submission id, recorded filer)``. Staff side only. The member login may
     insert into ``attribution.submitters`` -- it records its own filings -- and
-    may not read it, so SQL injected on the member path could record a filing
-    in another firm's name, or a whole submission with no audit row at all.
+    may not read it. SQL injected on the member path could once record a
+    filing in another firm's name, or a whole submission with no audit row at
+    all; row-level security now admits a member's submission only as its own
+    filing (R32), and this rule stays for a row written any other way.
     Every filing the application makes goes through ``create_submission``,
     which writes the filer and a ``submission.created`` row naming the
     authenticated organisation, or the member a proxy filing is for, in one

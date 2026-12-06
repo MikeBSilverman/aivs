@@ -345,7 +345,7 @@ Roles are held as a set, and none implies another. A small ISAC may give one per
 | I | Text documents with immutable sealed versions, comments, document-only grants with expiry and sharing codes; finishing files a STIX `report`; versioned amendments (409 when stale) and proposals on received objects |
 | — | Search over what the caller may read (SF-11) |
 | — | A member firm's people managed in the app: its org admin or ISAC membership staff invite analysts, admins and auditors, who enrol themselves with a one-time code on their firm's certificate; deactivation ends their sessions (SF-110) |
-| — | Row-level security on the member login, on a claim the app signs per transaction: SQL there reads only the acting firm's content (phase 1: objects and distributions; Q54, SF-112, R32 narrowed) |
+| — | Row-level security on the member login, on a claim the app signs per transaction: SQL there reads only the acting firm's content (objects, distributions, filings and embargoes; Q54, SF-112, R32 narrowed) |
 | — | Coordinated embargoes: the editor names the vendor; the vendor says it is ready, which alerts the editors and releases nothing; an editor releases from the API or portal, or a backstop (30 days by default, a system admin's setting) does (Q53, SF-111; R47 closed) |
 | — | The STIX extension definitions served for members' TIPs to import (SF-107; schema URLs still placeholders, R55); the 90-day address rule applied to Sigma, Snort, Suricata, KQL and SPL rules as well as STIX patterns (SF-46) |
 

@@ -45,22 +45,27 @@ async def test_isac_staff_may_acknowledge_their_own_submission(client, isac, mak
     assert accepted.status_code == 201
 
 
-async def test_a_peer_that_received_it_may_still_acknowledge(client, session, make_org, make_cert):
+async def test_a_peer_that_received_it_may_still_acknowledge(
+    client, session, make_org, make_cert, make_circle, join_circle, publish
+):
+    """Distributed, as anything a peer received is: the member login reads a
+    filing a firm did not file only where its content was shared (R32)."""
     submitter = await make_org("meridian-global", org_type=OrgType.GSIB)
-    pem, _ = await make_cert(submitter)
     peer = await make_org("atlantic-clearing", org_type=OrgType.GSIB)
     peer_pem, _ = await make_cert(peer)
-    submission = (await create_draft(client, pem))["id"]
+    circle = await make_circle("shared")
+    await join_circle(peer, circle)
+    shared, _object, _distribution = await publish(submitter, circle)
     session.add(
         Acknowledgment(
-            org_id=peer.id, submission_id=submission, ack_type=AckType.RETRIEVED, via=AckVia.TAXII
+            org_id=peer.id, submission_id=shared.id, ack_type=AckType.RETRIEVED, via=AckVia.TAXII
         )
     )
     await session.commit()
 
     accepted = await client.post(
         ACK,
-        json={"submission_id": submission, "ack_type": "acknowledged"},
+        json={"submission_id": str(shared.id), "ack_type": "acknowledged"},
         headers=proxy_headers(peer_pem),
     )
 

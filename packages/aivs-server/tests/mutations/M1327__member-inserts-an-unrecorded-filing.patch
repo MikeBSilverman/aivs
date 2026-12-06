@@ -1,0 +1,18 @@
+Mutation M1327: a firm inserts a filing recorded as nobody's
+Re-applies: the submissions insert policy admitting any row
+
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_firm_cannot_insert_a_filing_that_is_not_recorded_as_its_own
+Expect red: packages/aivs-server/tests/unit/test_row_security.py::test_a_firm_cannot_file_in_another_firms_name
+
+diff --git a/packages/aivs-server/src/aivs_server/db/row_security.py b/packages/aivs-server/src/aivs_server/db/row_security.py
+--- a/packages/aivs-server/src/aivs_server/db/row_security.py
++++ b/packages/aivs-server/src/aivs_server/db/row_security.py
+@@ -304,7 +304,7 @@ def member_policy_statements(role: str) -> list[str]:
+         # firm files only as itself: a row it could not read back is refused.
+         "DROP POLICY IF EXISTS aivs_member_insert ON public.submissions",
+         f"CREATE POLICY aivs_member_insert ON public.submissions FOR INSERT TO {member} "
+-        f"WITH CHECK ({_OWN_SUBMISSION})",
++        f"WITH CHECK (true)",
+         "DROP POLICY IF EXISTS aivs_member_read ON public.embargoes",
+         f"CREATE POLICY aivs_member_read ON public.embargoes FOR SELECT TO {member} "
+         f"USING ({_EMBARGO_REACHED} OR {_OWN} OR {_NAMED_VENDOR})",

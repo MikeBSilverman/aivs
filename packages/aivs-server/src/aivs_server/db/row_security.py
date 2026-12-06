@@ -66,8 +66,15 @@ _VERSION: Final[str] = "v1"
 #: HMAC-SHA256's block size: the key is padded to it before the pads are made.
 _BLOCK: Final[int] = 64
 
-#: The tables the member login reaches only through the policies (phase 1).
-GUARDED_TABLES: Final[tuple[str, ...]] = ("public.stix_objects", "public.distributions")
+#: The tables the member login reaches only through the policies: the
+#: content (phase 1), and the filings and embargoes around it, whose titles,
+#: summaries and coordination notes are content too (phase 2).
+GUARDED_TABLES: Final[tuple[str, ...]] = (
+    "public.stix_objects",
+    "public.distributions",
+    "public.submissions",
+    "public.embargoes",
+)
 
 
 @dataclass(frozen=True)
@@ -250,6 +257,23 @@ _OBJECT_REACHED = """EXISTS (
 #: verify the claim once per row. It names only the caller's own filings,
 #: which a firm knows already, so it links nobody's together.
 _OWN = "submission_id IN (SELECT aivs_guard.own_submissions())"
+_OWN_SUBMISSION = "id IN (SELECT aivs_guard.own_submissions())"
+
+#: A filing is readable where one of its distributions is: its title and
+#: summary go with its content, under the distributions policy, as the object
+#: subquery above does.
+_SUBMISSION_REACHED = """EXISTS (
+    SELECT 1 FROM public.distributions reached WHERE reached.submission_id = submissions.id
+)"""
+_EMBARGO_REACHED = """EXISTS (
+    SELECT 1 FROM public.distributions reached
+    WHERE reached.submission_id = embargoes.submission_id
+)"""
+
+#: The vendor a coordinated embargo waits for reads that embargo, and not the
+#: filing: it is told a release is waiting for it, by id, and says it is ready
+#: (SF-111). A sub-select, so the claim is verified once per query.
+_NAMED_VENDOR = "vendor_org_id = (SELECT aivs_guard.acting_org())"
 
 
 def _quoted(role: str) -> str:
@@ -273,6 +297,17 @@ def member_policy_statements(role: str) -> list[str]:
         "DROP POLICY IF EXISTS aivs_member_insert ON public.stix_objects",
         f"CREATE POLICY aivs_member_insert ON public.stix_objects FOR INSERT TO {member} "
         f"WITH CHECK ({_OWN})",
+        "DROP POLICY IF EXISTS aivs_member_read ON public.submissions",
+        f"CREATE POLICY aivs_member_read ON public.submissions FOR SELECT TO {member} "
+        f"USING ({_SUBMISSION_REACHED} OR {_OWN_SUBMISSION})",
+        # The filer is recorded first (``attribution.record_filing``), so a
+        # firm files only as itself: a row it could not read back is refused.
+        "DROP POLICY IF EXISTS aivs_member_insert ON public.submissions",
+        f"CREATE POLICY aivs_member_insert ON public.submissions FOR INSERT TO {member} "
+        f"WITH CHECK ({_OWN_SUBMISSION})",
+        "DROP POLICY IF EXISTS aivs_member_read ON public.embargoes",
+        f"CREATE POLICY aivs_member_read ON public.embargoes FOR SELECT TO {member} "
+        f"USING ({_EMBARGO_REACHED} OR {_OWN} OR {_NAMED_VENDOR})",
         *(f"GRANT EXECUTE ON FUNCTION {function} TO {member}" for function in MEMBER_FUNCTIONS),
         f"GRANT USAGE ON SCHEMA aivs_guard TO {member}",
     ]

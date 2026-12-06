@@ -127,11 +127,17 @@ _COPIED = ", ".join(
 )
 
 
-async def _forge_filing(member_engine, *, like: str, named: uuid.UUID) -> uuid.UUID:
-    """What SQL on the member path can do: as the member login, a submission and
-    its filer row in another firm's name, with no audited creation."""
+async def _forge_filing(engine, *, like: str, named: uuid.UUID) -> uuid.UUID:
+    """A submission and its filer row in another firm's name, with no audited creation.
+
+    SQL on the member path could write this until row-level security covered
+    filings (R32 phase 2): the member login now inserts a submission only as
+    its own filing (``unit/test_row_security.py``). The rules stay, for a row
+    written any other way, so the forgery is written here on the owner's
+    connection.
+    """
     forged = uuid.uuid4()
-    async with member_engine.begin() as connection:
+    async with engine.begin() as connection:
         await connection.execute(
             text(
                 f"INSERT INTO submissions (id, {_COPIED}) "  # noqa: S608 - column names from the model
@@ -148,7 +154,7 @@ async def _forge_filing(member_engine, *, like: str, named: uuid.UUID) -> uuid.U
 
 @pytest.mark.requirement("SF-91")
 async def test_filer_mismatch_from_a_real_filing_and_a_forged_one(
-    client, session, member_engine, make_org, make_cert
+    client, session, engine, make_org, make_cert
 ):
     filer = await make_org("filing-firm", org_type=OrgType.GSIB)
     named = await make_org("named-firm", org_type=OrgType.GSIB)
@@ -157,13 +163,13 @@ async def test_filer_mismatch_from_a_real_filing_and_a_forged_one(
     real = await create_draft(client, pem)
     assert await _raised(session, "filer_mismatch") == [], "an audited filing is not a finding"
 
-    forged = await _forge_filing(member_engine, like=real["id"], named=named.id)
+    forged = await _forge_filing(engine, like=real["id"], named=named.id)
     assert await _raised(session, "filer_mismatch") == [str(forged)]
 
 
 @pytest.mark.requirement("SF-91")
 async def test_the_detection_job_raises_a_tag_no_filer_matches(
-    app, client, session, settings, member_engine, make_org, make_cert
+    app, client, session, settings, engine, make_org, make_cert
 ):
     """Driven through the background job itself, which is what must pass the
     keyed rules: a rule only a test names is a rule production never runs."""
@@ -173,7 +179,7 @@ async def test_the_detection_job_raises_a_tag_no_filer_matches(
     real = await create_draft(client, pem)
     # The forged row copies the real row's tag, which is the filer's, not the
     # named firm's: SQL cannot compute the named firm's.
-    forged = await _forge_filing(member_engine, like=real["id"], named=named.id)
+    forged = await _forge_filing(engine, like=real["id"], named=named.id)
 
     await main_module._run_detections(settings)
 

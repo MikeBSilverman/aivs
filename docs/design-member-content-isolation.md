@@ -116,6 +116,15 @@ admits every row; background jobs run on it):
   (`date_added <= now()`); or in a submission it owns. Insert: only into a
   submission it owns.
 - `distributions`, read: the same two conditions, for the row itself.
+- `submissions`, read: a filing one of whose distributions the acting
+  organisation may read, or its own. Insert: only its own, so the filer is
+  recorded first (`attribution.record_filing`), under a foreign key checked at
+  commit; the insert's read back of its defaults is held to the read policy
+  too, and would refuse the row otherwise.
+- `embargoes`, read: an embargo on a filing the acting organisation may read,
+  or on its own, or one that names it as the coordinating vendor. The vendor
+  reads the embargo and not the filing: it is told by id that a release waits
+  for it (SF-111).
 
 They are a coarser bound than the application's clause: no TLP ceiling, no
 pause, no submission state. The application's clause still decides what a
@@ -123,6 +132,15 @@ request shows; the policies decide what SQL on the member path can reach at
 all. A test pins the two together so they cannot disagree about the circle
 and interval rule.
 
-**Phases.** 1: the guard and the two content tables. 2: `submissions`
-(titles and summaries are content too), the document tables, and whatever
-else the member login reads that names another firm's content.
+**Phases.** 1 (built): the guard and the two content tables. 2 (built):
+`submissions` and `embargoes`, whose titles, summaries and coordination notes
+are content too. Next: the document tables. Members read documents on the
+staff login today (the member login is granted nothing on them), so they are
+outside the guard; closing that moves those reads to the member login under
+policies of their own.
+
+What the member login still reads of every firm, and why it is not content:
+`circles`, `taxii_collections` and `sector_events` (the ISAC's own structure),
+`organizations` and `client_certificates` (the directory and the identity of
+record, read before the caller is known), `circle_memberships` (which firm
+sits in which circle, R26), and `instance_controls`.

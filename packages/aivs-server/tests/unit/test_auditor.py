@@ -180,7 +180,7 @@ async def test_receipts_are_scoped_like_the_trail(client, session, world):
 
 @pytest.mark.requirement("SF-94")
 async def test_the_isacs_auditor_is_not_told_whom_a_finding_records_as_filer(
-    client, settings, member_engine, make_org, make_cert, world
+    client, settings, engine, make_org, make_cert, world
 ):
     """Both attribution rules, raised by the detection job over a forged filing.
 
@@ -192,7 +192,7 @@ async def test_the_isacs_auditor_is_not_told_whom_a_finding_records_as_filer(
     named = await make_org("finding-named", org_type=OrgType.GSIB)
     pem, _ = await make_cert(filer)
     real = await create_draft(client, pem)
-    forged = await _forge_filing(member_engine, like=real["id"], named=named.id)
+    forged = await _forge_filing(engine, like=real["id"], named=named.id)
 
     await main_module._run_detections(settings)
     findings = await _attribution_findings(client, world["isac_auditor"])

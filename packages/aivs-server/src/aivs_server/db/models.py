@@ -1070,8 +1070,13 @@ class SubmissionFiler(Base):
 
     __tablename__ = "submitters"
 
+    #: Checked at commit: the filer is recorded before its submission's row
+    #: (``attribution.record_filing``), because on the member login a filing
+    #: may be inserted, and read back, only once the database knows whose it
+    #: is (R32).
     submission_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("submissions.id", ondelete="RESTRICT"), primary_key=True
+        ForeignKey("submissions.id", ondelete="RESTRICT", deferrable=True, initially="DEFERRED"),
+        primary_key=True,
     )
     org_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False, index=True

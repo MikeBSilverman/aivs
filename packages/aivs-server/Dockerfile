@@ -38,7 +38,7 @@
 # source at build time -- more build tooling, slower builds, and a set of
 # binaries nobody else is running or fuzzing.
 # -----------------------------------------------------------------------------
-FROM ghcr.io/astral-sh/uv:0.11.16@sha256:440fd6477af86a2f1b38080c539f1672cd22acb1b1a47e321dba5158ab08864d AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 
 # =============================================================================

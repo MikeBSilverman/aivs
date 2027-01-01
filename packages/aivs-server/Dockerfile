@@ -44,7 +44,7 @@ FROM ghcr.io/astral-sh/uv:0.11.16@sha256:440fd6477af86a2f1b38080c539f1672cd22acb
 # =============================================================================
 # Build stage
 # =============================================================================
-FROM python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258 AS build
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017 AS build
 
 COPY --from=uv /uv /usr/local/bin/uv
 
@@ -137,7 +137,7 @@ print('entry point resolves:', eps[0].value)"
 # =============================================================================
 # Runtime stage
 # =============================================================================
-FROM python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258 AS runtime
+FROM python:3.15-slim-bookworm@sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017 AS runtime
 
 LABEL org.opencontainers.image.title="aivs-server" \
       org.opencontainers.image.description="AIVS pre-CVE AI vulnerability sharing server" \
